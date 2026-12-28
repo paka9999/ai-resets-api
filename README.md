@@ -11,7 +11,26 @@ AI 회사가 사용량을 정해진 때보다 일찍 채워 준 소식과, 직�
 
 공개된 여섯 곳의 자료를 합쳐서 보여 주는 비공식 도구입니다. AI마다 두 곳 이상에서 받아서, 한 곳이 멈춰도 새 소식이 이어집니다. 로그인이나 API 키가 필요 없고, 내 계정에 남은 사용량은 보지 않습니다.
 
-## 켜기
+## 바로 쓰기
+
+설치하지 않아도 됩니다.
+
+- 화면: **https://paka9999.github.io/ai-resets-api/**
+- JSON: 다른 사이트의 화면에서도 바로 부를 수 있습니다.
+
+| 주소 | 주는 것 |
+| --- | --- |
+| [`/v1/status.json`](https://paka9999.github.io/ai-resets-api/v1/status.json) | AI마다 마지막 초기화, 예고된 초기화, 아직 쓸 수 있는 초기화권 |
+| [`/v1/resets.json`](https://paka9999.github.io/ai-resets-api/v1/resets.json) | 지금까지의 모든 소식, 새것부터 |
+| [`/v1/resets/claude.json`](https://paka9999.github.io/ai-resets-api/v1/resets/claude.json) | 한 AI의 소식. `codex`, `gemini`, `grok`, `muse`도 됩니다 |
+
+```sh
+curl https://paka9999.github.io/ai-resets-api/v1/status.json
+```
+
+30분마다 새로 받습니다. GitHub이 바쁘면 늦어질 수 있으니, 언제 받은 것인지는 답의 `meta.sources`에 있는 `updatedAt`에서 확인하세요. 주소 뒤에 조건을 붙여 골라 받거나 더 자주 받으려면 아래처럼 직접 켜세요.
+
+## 직접 켜기
 
 Node.js 22.18 이상이 필요합니다. 실행에 필요한 다른 패키지는 없어서 `npm install` 없이 바로 켜집니다.
 
@@ -145,21 +164,17 @@ setInterval(() => check().catch(console.error), 15 * 60_000);
 - 정리된 목록을 주는 claude-resets.com이 멈추면 AI마다 있는 다른 곳에서 새 소식을 이어 받습니다. 다른 곳에는 요금제나 기한이 덜 적혀 있을 수 있습니다.
 - 받은 것은 `.cache/news.json`에 적어 둡니다. 모든 곳이 막힌 채로 껐다 켜도 마지막으로 받은 것으로 답합니다. 환경 변수 `CACHE`로 자리를 바꾸고, `CACHE=off`면 적지 않습니다.
 
-## 서버 없이 올려 두기
+## 내 주소에 올려 두기
+
+위의 주소는 이 명령으로 만든 파일입니다.
 
 ```sh
 npm run build
 ```
 
-`dist`에 화면과 JSON 파일이 만들어집니다. 정적 파일을 올리는 곳이면 어디든 그대로 올려서, 설치 없이 주소만으로 쓰게 할 수 있습니다. 새 소식을 담으려면 가끔 다시 만들어 올려야 하고, 어느 곳에서도 새로 받지 못하면 만들지 않고 멈춥니다.
+`dist`에 화면과 JSON 파일이 만들어지고, 정적 파일을 올리는 곳이면 어디든 그대로 올릴 수 있습니다. 답의 모양은 서버와 같지만 주소 뒤의 조건은 쓸 수 없습니다. 새 소식을 담으려면 가끔 다시 만들어 올려야 하고, 어느 곳에서도 새로 받지 못하면 만들지 않고 멈춥니다.
 
-| 파일 | 주는 것 |
-| --- | --- |
-| `v1/status.json` | `/v1/status`와 같은 답 |
-| `v1/resets.json` | 지금까지의 모든 소식 |
-| `v1/resets/claude.json` | 한 AI의 소식. 다른 AI도 이름만 바꾸면 됩니다 |
-
-답의 모양은 서버와 같지만 주소 뒤의 조건은 쓸 수 없으니, 받은 쪽에서 고르세요.
+이 저장소를 포크해서 GitHub Pages에 올리려면 Settings → Pages에서 Source를 GitHub Actions로 바꾸고, `.github/workflows/pages.yml`에 적힌 주소를 자기 것으로 고치세요. 저장소에 60일 동안 변화가 없으면 GitHub이 자동 갱신을 끄므로 Actions에서 다시 켜야 합니다.
 
 ## 자료의 출처
 

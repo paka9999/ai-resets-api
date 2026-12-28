@@ -11,7 +11,26 @@ Shows early usage-limit resets, and the deadlines of banked resets you apply you
 
 This is an unofficial tool that combines six public sources. Every AI has at least two of them, so news keeps coming when one stops. It needs no sign-in or API key, and it does not look at the usage left on your account.
 
-## Run
+## Use it right away
+
+Nothing to install.
+
+- The page: **https://paka9999.github.io/ai-resets-api/**
+- JSON, which pages on other sites can call too:
+
+| Address | What you get |
+| --- | --- |
+| [`/v1/status.json`](https://paka9999.github.io/ai-resets-api/v1/status.json) | For each AI: the last reset, resets announced ahead, banked resets you can still use |
+| [`/v1/resets.json`](https://paka9999.github.io/ai-resets-api/v1/resets.json) | Every known reset, newest first |
+| [`/v1/resets/claude.json`](https://paka9999.github.io/ai-resets-api/v1/resets/claude.json) | One AI. Also `codex`, `gemini`, `grok` and `muse` |
+
+```sh
+curl https://paka9999.github.io/ai-resets-api/v1/status.json
+```
+
+It is refreshed every 30 minutes, later when GitHub is busy. `updatedAt` in `meta.sources` tells you when the news was received. To filter with parameters or refresh more often, run it yourself:
+
+## Run it yourself
 
 Needs Node.js 22.18 or later and no other packages, so it starts without `npm install`.
 
@@ -141,21 +160,17 @@ setInterval(() => check().catch(console.error), 15 * 60_000);
 - If claude-resets.com, the main list, stops, new announcements come from the other source for each AI. Those may say less about plans and deadlines.
 - What was received is saved in `.cache/news.json`, so a restart while every source is down still answers with the last known news. Set `CACHE` to move the file, or `CACHE=off` to keep nothing.
 
-## Publish without a server
+## Publish your own
+
+The address above serves files made by this command.
 
 ```sh
 npm run build
 ```
 
-This writes the page and JSON files to `dist`. Put them on any static host and people can use them from an address, with nothing to install. Build and upload again now and then to pick up news. If no source can be reached, the build stops without writing anything.
+This writes the page and JSON files to `dist`, ready for any static host. The answers have the same shape as the server's, but files take no parameters. Build and upload again now and then to pick up news. If no source can be reached, the build stops without writing anything.
 
-| File | What it holds |
-| --- | --- |
-| `v1/status.json` | The same answer as `/v1/status` |
-| `v1/resets.json` | Every known reset |
-| `v1/resets/claude.json` | One AI. Change the name for the others |
-
-The answers have the same shape as the server's, but files take no parameters, so filter them on your side.
+To publish a fork on GitHub Pages, set Source to GitHub Actions under Settings → Pages, and change the address in `.github/workflows/pages.yml` to yours. GitHub turns the schedule off after 60 days without activity in the repository, so turn it on again under Actions.
 
 ## Sources
 
