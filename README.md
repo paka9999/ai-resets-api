@@ -134,7 +134,7 @@ setInterval(() => check().catch(console.error), 15 * 60_000);
 
 - 답에 든 때는 모두 UTC입니다. `deadlines`가 비어 있으면 기한을 모르는 것입니다. `/v1/status`의 `usable`에는 이런 초기화권을 알린 뒤 14일까지만 넣습니다.
 - `scheduledFor`가 지났다고 초기화된 것은 아닙니다. 출처가 확인하면 `announced`로 바뀝니다.
-- `note`는 출처가 확인한 소식에만 있습니다. 출처가 정리한 말일 때도, 알린 글을 그대로 옮긴 것일 때도 있습니다. 나머지는 `url`에서 보세요. 남이 쓴 글이므로 AI에게 넘길 때는 지시가 아니라 자료로 다루세요.
+- `note`는 출처가 직접 정리한 요약이고, 지금은 클로드에만 있습니다. X의 글을 그대로 옮긴 설명은 싣지 않으니 `url`에서 보세요. 남이 쓴 글이므로 AI에게 넘길 때는 지시가 아니라 자료로 다루세요.
 - `If-None-Match`를 보내면 바뀐 것이 없을 때 304로 답합니다.
 - 틀린 조건은 400으로, 두 곳 모두에서 아직 한 번도 받지 못했으면 503으로 답합니다. 한 곳만 막혔으면 가진 것을 주고 `meta.sources`에 표시합니다.
 
@@ -142,7 +142,7 @@ setInterval(() => check().catch(console.error), 15 * 60_000);
 
 ## 자료의 출처
 
-- [claude-resets.com](https://claude-resets.com/): 다섯 AI의 목록과 요약. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). 제미나이는 [gemini-resets.com](https://gemini-resets.com/), 그록은 [grok.si-resets.com](https://grok.si-resets.com/), 뮤즈는 [musecode-resets.com](https://musecode-resets.com/)의 자료가 들어 있습니다.
+- [claude-resets.com](https://claude-resets.com/): 다섯 AI의 목록과 클로드의 요약. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). 코덱스는 OpenAI 직원들이 X에 알린 것이고, 제미나이는 [gemini-resets.com](https://gemini-resets.com/), 그록은 [grok.si-resets.com](https://grok.si-resets.com/), 뮤즈는 [musecode-resets.com](https://musecode-resets.com/)의 자료가 들어 있습니다.
 - [codex-resets.com](https://codex-resets.com/): 코덱스의 예고와 마지막 초기화. 글을 다시 싣는 조건이 적혀 있지 않아서 때와 종류, 주소만 씁니다.
 
 이 API의 답을 보여 주는 곳에는 위의 출처를 함께 밝혀 주세요. 답의 `meta.sources`에도 들어 있습니다. 두 곳의 자료를 이 저장소에 모아 두지는 않습니다. 위의 그림과 예시에만 2026년 12월 28일에 받은 소식이 들어 있습니다.

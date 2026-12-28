@@ -1,6 +1,6 @@
 {
   "name": "ai-resets-api",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "클로드, 코덱스, 제미나이 등의 사용량 초기화 소식과 초기화권을 한 모양의 JSON으로 주는 API",
   "private": true,
   "license": "MIT",

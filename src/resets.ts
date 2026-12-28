@@ -35,7 +35,7 @@ export interface Reset {
   deadlines: Deadline[];
   conditions: string[];
   title: { ko: string; en: string };
-  /** 출처가 확인한 소식의 설명 (영어). 알린 글을 그대로 옮긴 것도 있음 */
+  /** 출처가 직접 정리한 요약 (영어). 지금은 클로드에만 있음 */
   note: string | null;
   /** 알린 글 */
   url: string | null;
@@ -80,6 +80,15 @@ function link(v: unknown): string | null {
   const u = new URL(v);
   return u.protocol === 'https:' && !u.username && !u.password ? u.href : null;
 }
+/**
+ * 출처가 직접 정리한 요약만 돌려줍니다. 목록의 설명은 클로드만 출처가 쓴 요약이고, 나머지는 X의 글을 옮긴 것이라 글쓴이의 것입니다.
+ * 저절로 더해진 소식은 고치기 전까지 X의 글 그대로라고 하므로, 클로드도 사람이 말하는 투면 싣지 않습니다.
+ */
+const SPOKEN = /\b(we|us|our|i|my|me|you|your|let|enjoy|hello|hi|hey|thanks?)\b|[!?…@#]|\p{Extended_Pictographic}/iu;
+function summary(provider: Provider, e: Raw): string | null {
+  const text = provider === 'claude' && e.verification === 'curated' ? words(e.note, 600) : null;
+  return text && !SPOKEN.test(text) ? text : null;
+}
 function titleOf(provider: Provider, type: Reset['type'], status: Reset['status'], coverage: string | null): Reset['title'] {
   const { ko, en } = PROVIDERS[provider];
   const only = coverage ? { ko: ` (${coverage} 모델만)`, en: ` (${coverage} only)` } : { ko: '', en: '' };
@@ -109,8 +118,7 @@ export function readCatalog(raw: unknown): Reset[] {
         id, provider, type, status: 'announced', announcedAt, scheduledFor: null, scope: words(e.scope, 200), coverage,
         deadlines: [...(until ? [{ scope: null, until, conditions: [] }] : []), ...each].sort((a, b) => a.until.localeCompare(b.until)),
         conditions: lines(e.conditions), title: titleOf(provider, type, 'announced', coverage),
-        // 확인 전의 것은 알린 글을 그대로 옮긴 것일 수 있어서, 글은 싣지 않고 주소만 줍니다.
-        note: verification === 'curated' ? words(e.note, 600) : null, url: link(e.url), verification, source: 'claude-resets.com',
+        note: summary(provider, e), url: link(e.url), verification, source: 'claude-resets.com',
       }];
     }),
   );

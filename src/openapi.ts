@@ -30,7 +30,7 @@ export const openapi = {
     schemas: {
       Reset: shape({
         id: text, provider, type: { type: 'string', enum: ['regular', 'banked'] }, status: { type: 'string', enum: ['announced', 'scheduled'] }, announcedAt: time, scheduledFor: maybe(time), scope: maybe(text), coverage: maybe(text),
-        deadlines: many(ref('Deadline')), conditions: many(text), title: both, note: maybe(text), url: maybe(text), verification: { type: 'string', enum: ['curated', 'provisional', 'upstream'] }, source: { type: 'string', enum: SOURCE_IDS },
+        deadlines: many(ref('Deadline')), conditions: many(text), title: both, note: { ...maybe(text), description: 'A summary written by the source. Null when the source only has the words of the post: follow url instead.' }, url: maybe(text), verification: { type: 'string', enum: ['curated', 'provisional', 'upstream'] }, source: { type: 'string', enum: SOURCE_IDS },
       }),
       Deadline: shape({ scope: maybe(text), until: time, conditions: many(text) }),
       Status: shape({ provider, name: both, lastReset: { anyOf: [ref('Reset'), { type: 'null' }] }, scheduled: many(ref('Reset')), usable: many(ref('Reset')) }),

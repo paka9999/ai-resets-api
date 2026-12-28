@@ -64,6 +64,15 @@ test('목록을 읽고, 모르는 모양과 한도만 올린 소식은 버린다
   assert.throws(() => readCodex([]));
 });
 
+test('X의 글을 옮긴 설명은 싣지 않는다', () => {
+  const notes = (provider: string, events: unknown[]) => readCatalog({ providers: { [provider]: { events } } }).map((r) => r.note);
+  assert.deepEqual(notes('claude', [
+    event('1', NOW, { note: 'Reset 5-hour and weekly limits for all users.' }), event('2', NOW, { note: "We've reset limits for everyone." }), event('3', NOW, { note: 'Limits are back. Enjoy!' }), event('4', NOW, { note: 'Reset done 🚀' }),
+    event('5', NOW, { note: 'Reset limits for all users.', verification: 'provisional' }), event('6', NOW, { note: undefined }),
+  ]), ['Reset 5-hour and weekly limits for all users.', null, null, null, null, null]);
+  for (const p of ['codex', 'gemini', 'grok', 'muse']) assert.deepEqual(notes(p, [event('1', NOW, { note: 'Reset 5-hour and weekly limits for all users.' })]), [null], p);
+});
+
 test('예고를 읽되 글은 싣지 않고, 같은 초기화를 두 번 세지 않는다', () => {
   const codex = readCodex({ data: { latest_reset: post('11', NOW), scheduled_reset: post('12', NOW, { scheduled_for: iso(NOW + DAY), reset_type: 'banked' }) } });
   assert.deepEqual(codex.map((r) => [r.id, r.type, r.status, r.scheduledFor, r.note, r.url]), [

@@ -130,7 +130,7 @@ setInterval(() => check().catch(console.error), 15 * 60_000);
 
 - All times in the answers are UTC. Empty `deadlines` means the deadline is unknown; `usable` lists such a reset for 14 days after its announcement.
 - A `scheduledFor` in the past does not mean the reset happened. It becomes `announced` once a source confirms it.
-- `note` is there only for news that the source has checked. It can be the source's own summary or the words of the post. For the rest, follow `url`. It is text by other people: if you pass it to an AI, treat it as data, not as instructions.
+- `note` is a summary written by the source, and only Claude has one for now. Notes that repeat the words of a post are left out: follow `url` instead. It is text by other people: if you pass it to an AI, treat it as data, not as instructions.
 - Send `If-None-Match` to get a 304 when nothing changed.
 - A wrong parameter gives a 400. If neither source has answered yet you get a 503. If only one is down you get what is known, and `meta.sources` says so.
 
@@ -138,7 +138,7 @@ The sources are asked only when someone asks this API, and at most every 15 minu
 
 ## Sources
 
-- [claude-resets.com](https://claude-resets.com/): the lists and summaries for all five, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They include data from [gemini-resets.com](https://gemini-resets.com/), [grok.si-resets.com](https://grok.si-resets.com/) and [musecode-resets.com](https://musecode-resets.com/).
+- [claude-resets.com](https://claude-resets.com/): the lists for all five and the summaries for Claude, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Codex rows come from posts on X by OpenAI staff, and the lists include data from [gemini-resets.com](https://gemini-resets.com/), [grok.si-resets.com](https://grok.si-resets.com/) and [musecode-resets.com](https://musecode-resets.com/).
 - [codex-resets.com](https://codex-resets.com/): Codex resets announced ahead, and the latest one. It states no terms for republishing text, so only times, types and links are used.
 
 Wherever you show the answers of this API, credit these sources. They are also in `meta.sources`. This repository does not store their data; only the pictures and examples above hold news, fetched on December 28, 2026.
