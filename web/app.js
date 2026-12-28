@@ -15,9 +15,9 @@ const TEXT = {
     lanes: `최근 ${SPAN}일 동안 채워 준 날`, regular: '저절로 채워짐', banked: '초기화권 지급', today: '오늘', last: (r) => `마지막 소식 ${r}`, never: '아직 소식이 없어요', count: (n) => `${n}번`,
     lane: (name, n) => `${name}, 최근 ${SPAN}일 동안 ${n}번`,
     news: '모든 소식', filter: 'AI 고르기', all: '전체', more: '더 보기', empty: '아직 소식이 없어요', address: '이 목록을 JSON으로 받는 주소', copy: '복사', copied: '복사했어요', open: 'JSON 열기',
-    failed: '소식을 가져오지 못했어요', why: '자료를 주는 두 곳에 지금 닿지 않아요. 잠시 뒤에 다시 해 보세요.', retry: '다시 가져오기',
+    failed: '소식을 가져오지 못했어요', why: '자료를 주는 곳에 지금 닿지 않아요. 잠시 뒤에 다시 해 보세요.', retry: '다시 가져오기',
     credit1: '자료: ', credit2: '비공식 도구예요. 소식이 틀리거나 늦을 수 있으니 중요한 것은 알린 글에서 확인하세요.', zone: (z) => `때는 이 기기의 시간대(${z})로 보여요.`,
-    stale: (s, d) => (d ? `${s}에 지금 닿지 않아서 ${d}에 받은 것을 보여 주고 있어요.` : `${s}에 아직 닿지 않아서 빠진 소식이 있을 수 있어요.`),
+    stale: (names, d) => (d ? `${names} 소식은 지금 새로 받지 못하고 있어요. ${d}까지 받은 것을 보여 주고 있어요.` : `${names} 소식은 아직 받지 못했어요.`),
   },
   en: {
     other: '한국어', spec: 'API reference', name: 'AI usage resets',
@@ -30,9 +30,9 @@ const TEXT = {
     lanes: `Resets in the last ${SPAN} days`, regular: 'Limits refilled', banked: 'Banked reset granted', today: 'Today', last: (r) => `Latest ${r}`, never: 'Nothing yet', count: (n) => `${n}×`,
     lane: (name, n) => `${name}, ${n} in the last ${SPAN} days`,
     news: 'All news', filter: 'Choose an AI', all: 'All', more: 'Show more', empty: 'Nothing here yet', address: 'Get this list as JSON', copy: 'Copy', copied: 'Copied', open: 'Open JSON',
-    failed: 'The news could not be loaded', why: 'Neither source can be reached right now. Try again in a few minutes.', retry: 'Try again',
+    failed: 'The news could not be loaded', why: 'The sources can\'t be reached right now. Try again in a few minutes.', retry: 'Try again',
     credit1: 'Data: ', credit2: 'Unofficial. News can be wrong or late, so check the post itself for anything important.', zone: (z) => `Times are in this device's time zone (${z}).`,
-    stale: (s, d) => (d ? `${s} can't be reached right now. Showing what it said on ${d}.` : `${s} can't be reached yet, so some news may be missing.`),
+    stale: (names, d) => (d ? `${names}: no fresh news right now. Showing what was received up to ${d}.` : `${names}: no news received yet.`),
   },
 };
 
@@ -45,6 +45,9 @@ const el = (tag, props, ...kids) => {
 const store = { get: () => { try { return localStorage.getItem('lang'); } catch { return null; } }, set: (v) => { try { localStorage.setItem('lang', v); } catch { /* 저장을 막아 둔 브라우저 */ } } };
 const asked = new URLSearchParams(location.search).get('lang') ?? store.get() ?? navigator.language;
 let lang = asked.startsWith('ko') ? 'ko' : 'en';
+/** 서버 없이 파일로 올려 둔 화면인지. 그때는 전체 목록을 한 번 받아서 여기서 고릅니다. */
+const FILES = 'files' in document.documentElement.dataset;
+let every = [];
 let provider = null;
 let status = null;
 let recent = [];
@@ -125,14 +128,16 @@ function near(track, x) {
   $('tip').style.top = `${track.getBoundingClientRect().top + scrollY}px`;
 }
 
-const query = (offset = 0) => `v1/resets?${provider ? `provider=${provider}&` : ''}limit=${PAGE}${offset ? `&offset=${offset}` : ''}`;
+const query = (offset = 0) => FILES ? `v1/resets${provider ? `/${provider}` : ''}.json` : `v1/resets?${provider ? `provider=${provider}&` : ''}limit=${PAGE}${offset ? `&offset=${offset}` : ''}`;
 function row(r) {
   const inside = [el('span', { className: `mark ${r.type}`, ariaHidden: 'true' }), el('time', { dateTime: r.announcedAt, textContent: moment(r.announcedAt) }), el('b', { textContent: r.title[lang] }), el('small', { lang: 'en', textContent: r.scope ? plans(r.scope) : '' })];
   return el('li', {}, r.url ? el('a', { href: r.url, target: '_blank', rel: 'noreferrer' }, ...inside) : el('div', {}, ...inside));
 }
 async function load(more = false) {
   const mine = ++turn;
-  const page = await get(query(more ? shown.length : 0));
+  const from = more ? shown.length : 0;
+  const mineOnly = every.filter((r) => !provider || r.provider === provider);
+  const page = FILES ? { data: mineOnly.slice(from, from + PAGE), pagination: { hasMore: from + PAGE < mineOnly.length } } : await get(query(from));
   if (mine !== turn) return; // 그사이 다른 AI를 골랐습니다.
   shown = more ? [...shown, ...page.data] : page.data;
   $('more').hidden = !page.pagination.hasMore;
@@ -149,6 +154,17 @@ function news() {
   Object.assign($('open'), { href: query(), textContent: t().open });
 }
 
+/** 알려 주는 곳이 모두 멈춘 AI를, 마지막으로 받은 때끼리 묶습니다. 한 곳이라도 답하면 넣지 않습니다. */
+function stale(sources) {
+  const groups = new Map();
+  for (const s of status) {
+    const from = sources.filter((x) => x.covers.includes(s.provider));
+    if (from.some((x) => x.ok && Date.now() - Date.parse(x.updatedAt) < DAY / 4)) continue;
+    const at = from.map((x) => x.updatedAt).filter(Boolean).sort().at(-1) ?? '';
+    groups.set(at, [...(groups.get(at) ?? []), s.name[lang]]);
+  }
+  return [...groups];
+}
 function draw(sources) {
   document.documentElement.lang = lang;
   document.title = $('name').textContent = t().name;
@@ -166,7 +182,7 @@ function draw(sources) {
   const credit = el('p', {}, t().credit1);
   sources.forEach((s, i) => credit.append(i ? ', ' : '', link(s.url, s.name), s.license ? ` (${s.license})` : ''));
   $('credit').replaceChildren(credit, el('p', { textContent: `${t().credit2} ${t().zone(Intl.DateTimeFormat().resolvedOptions().timeZone)}` }),
-    ...sources.filter((s) => !s.ok).map((s) => el('p', { textContent: t().stale(s.name, s.updatedAt && moment(s.updatedAt)) })));
+    ...stale(sources).map(([at, names]) => el('p', { textContent: t().stale(names.join(', '), at && moment(at)) })));
   $('filters').ariaLabel = t().filter;
   $('filters').replaceChildren(...[null, ...status].map((s) => {
     const b = el('button', { type: 'button', value: s?.provider ?? '', textContent: s ? s.name[lang] : t().all });
@@ -192,8 +208,10 @@ async function start() {
   $('main').ariaBusy = 'true';
   try {
     const since = new Date(Date.now() - SPAN * DAY).toISOString();
-    const [now, days] = [await get('v1/status'), await get(`v1/resets?since=${since}&limit=200`)];
-    [status, recent, sources] = [now.data, days.data, now.meta.sources];
+    const [now, days] = await Promise.all(FILES ? [get('v1/status.json'), get('v1/resets.json')] : [get('v1/status'), get(`v1/resets?since=${since}&limit=200`)]);
+    // 파일은 만든 뒤에 기한이 지났을 수 있습니다.
+    status = now.data.map((s) => ({ ...s, usable: s.usable.filter((r) => !r.deadlines.length || r.deadlines.some((d) => Date.parse(d.until) > Date.now())) }));
+    [every, recent, sources] = [days.data, days.data.filter((r) => r.announcedAt >= since), now.meta.sources];
     await load();
     draw(sources);
   } catch (e) { failed(e); }

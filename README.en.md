@@ -9,7 +9,7 @@ Shows early usage-limit resets, and the deadlines of banked resets you apply you
   <img src="docs/screen-en.png" alt="A page with the Claude banked reset you can use now, the days left, and when each AI refilled its limits in the last 90 days">
 </picture>
 
-This is an unofficial tool that combines two public sources. It needs no sign-in or API key, and it does not look at the usage left on your account.
+This is an unofficial tool that combines six public sources. Every AI has at least two of them, so news keeps coming when one stops. It needs no sign-in or API key, and it does not look at the usage left on your account.
 
 ## Run
 
@@ -130,16 +130,45 @@ setInterval(() => check().catch(console.error), 15 * 60_000);
 
 - All times in the answers are UTC. Empty `deadlines` means the deadline is unknown; `usable` lists such a reset for 14 days after its announcement.
 - A `scheduledFor` in the past does not mean the reset happened. It becomes `announced` once a source confirms it.
+- The backup source for Claude gives no post ids. Its news has an `id` starting with `tokenresets-`, which changes to the usual id once the main source is back.
 - `note` is a summary written by the source, and only Claude has one for now. Notes that repeat the words of a post are left out: follow `url` instead. It is text by other people: if you pass it to an AI, treat it as data, not as instructions.
 - Send `If-None-Match` to get a 304 when nothing changed.
-- A wrong parameter gives a 400. If neither source has answered yet you get a 503. If only one is down you get what is known, and `meta.sources` says so.
+- A wrong parameter gives a 400. If no source has answered yet you get a 503. If only some are down you get what is known, and `meta.sources` says for each one whether it answered (`ok`), when (`updatedAt`) and which AIs it covers (`covers`).
 
-The sources are asked only when someone asks this API, and at most every 15 minutes. What comes back is kept in memory only.
+### When a source stops
+
+- The sources are asked only when someone asks this API, and each at most every 15 minutes. One that failed is asked again after 2 minutes.
+- If claude-resets.com, the main list, stops, new announcements come from the other source for each AI. Those may say less about plans and deadlines.
+- What was received is saved in `.cache/news.json`, so a restart while every source is down still answers with the last known news. Set `CACHE` to move the file, or `CACHE=off` to keep nothing.
+
+## Publish without a server
+
+```sh
+npm run build
+```
+
+This writes the page and JSON files to `dist`. Put them on any static host and people can use them from an address, with nothing to install. Build and upload again now and then to pick up news. If no source can be reached, the build stops without writing anything.
+
+| File | What it holds |
+| --- | --- |
+| `v1/status.json` | The same answer as `/v1/status` |
+| `v1/resets.json` | Every known reset |
+| `v1/resets/claude.json` | One AI. Change the name for the others |
+
+The answers have the same shape as the server's, but files take no parameters, so filter them on your side.
 
 ## Sources
 
-- [claude-resets.com](https://claude-resets.com/): the lists for all five and the summaries for Claude, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Codex rows come from posts on X by OpenAI staff, and the lists include data from [gemini-resets.com](https://gemini-resets.com/), [grok.si-resets.com](https://grok.si-resets.com/) and [musecode-resets.com](https://musecode-resets.com/).
-- [codex-resets.com](https://codex-resets.com/): Codex resets announced ahead, and the latest one. It states no terms for republishing text, so only times, types and links are used.
+| Source | Used for | Terms |
+| --- | --- | --- |
+| [claude-resets.com](https://claude-resets.com/) | The main list for all five, and the summaries for Claude | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [codex-resets.com](https://codex-resets.com/) | Codex: announced ahead, and the list | None stated, so only times, types and links are used |
+| [gemini-resets.com](https://gemini-resets.com/) | The Gemini list | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [grok.si-resets.com](https://grok.si-resets.com/) | The Grok list | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [musecode-resets.com](https://musecode-resets.com/) | The Muse list | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [tokenresets.com](https://tokenresets.com/) | Backup for Claude, used only when claude-resets.com is down or still lacks the news after a day | [Its terms](https://tokenresets.com/terms/) say nothing about republishing, so only times, types, plans, deadlines and links are used |
+
+All of them collect what people at the AI companies announced on X and elsewhere.
 
 Wherever you show the answers of this API, credit these sources. They are also in `meta.sources`. This repository does not store their data; only the pictures and examples above hold news, fetched on December 28, 2026.
 
@@ -153,7 +182,7 @@ npm test
 npm run check
 ```
 
-`src/resets.ts` turns both sources into one shape, `src/feed.ts` fetches and keeps them, `src/server.ts` answers. The page is in `web/` and is drawn from the same API. The tests use made-up news and never go online.
+`src/resets.ts` turns the sources into one shape and merges them, `src/feed.ts` fetches and keeps them, `src/server.ts` answers. `src/build.ts` writes the same answers as files. The page is in `web/` and is drawn from the same API. The tests use made-up news and never go online.
 
 ## License
 

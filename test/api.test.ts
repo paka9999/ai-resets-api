@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Feed } from '../src/feed.ts';
 import { openapi } from '../src/openapi.ts';
-import { merge, readCatalog, readCodex, statusOf } from '../src/resets.ts';
+import { merge, PROVIDER_IDS, readCatalog, readCodex, readTokenResets, readTracker, SOURCE_IDS, SOURCES, statusOf, type Reset } from '../src/resets.ts';
 import { createApi } from '../src/server.ts';
 
 const HOUR = 3600_000;
@@ -13,24 +16,26 @@ const NOW = Date.parse('2026-12-10T03:00:00Z');
 const iso = (t: number) => new Date(t).toISOString();
 // 아래의 소식은 모두 시험용으로 지어낸 것입니다.
 const event = (id: string, at: number, over: object = {}) => ({ id, date: iso(at), kind: 'reset', url: `https://x.com/example/status/${id}`, note: `Made-up note ${id}`, verification: 'curated', ...over });
+const spare = (id: string, at: number, over: object = {}) => ({ id, slug: `made-up-${id}`, provider: { slug: 'anthropic-claude' }, event_type: 'hard_reset', status: 'published', announced_at: iso(at), expires_at: null, scope: { plans: [] }, ...over });
 const post = (id: string, at: number, over: object = {}) => ({ id, reset_type: 'regular', announced_at: iso(at), text: 'Made-up post', source: { type: 'x_post', url: `https://x.com/example/status/${id}` }, ...over });
 
 function fake() {
-  const w = { events: {} as Record<string, unknown[]>, latest: null as object | null, scheduled: null as object | null, down: '', slow: 0, asked: [] as string[] };
+  const w = { events: {} as Record<string, unknown[]>, lists: {} as Record<string, unknown[]>, scheduled: null as object | null, down: '', slow: 0, asked: [] as string[] };
   const get = (async (url: string, init: RequestInit) => {
-    w.asked.push(new URL(url).host);
+    const { host, pathname } = new URL(url);
+    w.asked.push(host);
     assert.equal(init.redirect, 'error');
     if (w.slow) await new Promise((r) => setTimeout(r, w.slow));
-    if (w.down.includes(new URL(url).host)) return new Response('', { status: 503 });
-    return Response.json(url.includes('claude-resets') ? { providers: Object.fromEntries(Object.entries(w.events).map(([k, events]) => [k, { events }])) } : { data: { latest_reset: w.latest, scheduled_reset: w.scheduled } });
+    if (w.down === 'all' || w.down.split(' ').includes(host)) return new Response('', { status: 503 });
+    return Response.json(host === 'claude-resets.com' ? { providers: Object.fromEntries(Object.entries(w.events).map(([k, events]) => [k, { events }])) } : { data: pathname.endsWith('/status') ? { scheduled_reset: w.scheduled } : (w.lists[host] ?? []) });
   }) as unknown as typeof fetch;
   return { w, get };
 }
-async function start(t: TestContext, patience?: number) {
+async function start(t: TestContext, { patience, file }: { patience?: number; file?: string } = {}) {
   t.mock.method(console, 'error', () => {});
   const { w, get } = fake();
   const clock = { now: NOW };
-  const server = createApi({ feed: new Feed(get, patience), clock: () => clock.now });
+  const server = createApi({ feed: new Feed({ get, patience, file }), clock: () => clock.now });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   t.after(() => server.close());
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -41,6 +46,14 @@ async function start(t: TestContext, patience?: number) {
   };
   return { w, clock, ask, base };
 }
+function folder(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), 'ai-resets-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+/** 한 번 물을 때 나가는 요청 수 */
+const ROUND = SOURCE_IDS.reduce((n, id) => n + SOURCES[id].api.length, 0);
+const joined = (main: Reset[], codex: Reset[]) => merge({ 'claude-resets.com': main, 'codex-resets.com': codex }, { now: NOW, mainOk: true });
 
 test('목록을 읽고, 모르는 모양과 한도만 올린 소식은 버린다', () => {
   const list = readCatalog({ providers: {
@@ -61,7 +74,9 @@ test('목록을 읽고, 모르는 모양과 한도만 올린 소식은 버린다
   assert.deepEqual(list[0]!.conditions, ['One reset.']);
   assert.deepEqual([list[1]!.title.ko, list[1]!.title.en], ['클로드 초기화권 지급 (fable 모델만)', 'Claude banked reset granted (fable only)']);
   assert.throws(() => readCatalog({ hello: 1 }));
-  assert.throws(() => readCodex([]));
+  assert.throws(() => readCodex([], { data: [] }));
+  assert.throws(() => readTracker('grok.si-resets.com', { data: {} }));
+  assert.throws(() => readTokenResets(null));
 });
 
 test('X의 글을 옮긴 설명은 싣지 않는다', () => {
@@ -74,21 +89,21 @@ test('X의 글을 옮긴 설명은 싣지 않는다', () => {
 });
 
 test('예고를 읽되 글은 싣지 않고, 같은 초기화를 두 번 세지 않는다', () => {
-  const codex = readCodex({ data: { latest_reset: post('11', NOW), scheduled_reset: post('12', NOW, { scheduled_for: iso(NOW + DAY), reset_type: 'banked' }) } });
+  const codex = readCodex({ data: { latest_reset: null, scheduled_reset: post('12', NOW, { scheduled_for: iso(NOW + DAY), reset_type: 'banked' }) } }, { data: [post('11', NOW)] });
   assert.deepEqual(codex.map((r) => [r.id, r.type, r.status, r.scheduledFor, r.note, r.url]), [
     ['scheduled-12', 'banked', 'scheduled', iso(NOW + DAY), null, 'https://x.com/example/status/12'],
     ['11', 'regular', 'announced', null, null, 'https://x.com/example/status/11'],
   ]);
   const catalog = (id: string, at: number) => readCatalog({ providers: { codex: { events: [event(id, at)] } } });
-  assert.deepEqual(merge(catalog('11', NOW), codex).map((r) => [r.id, r.source]), [['11', 'claude-resets.com'], ['scheduled-12', 'codex-resets.com']]);
-  assert.deepEqual(merge(catalog('observed-1', NOW - 10 * 60_000), codex).map((r) => r.id), ['scheduled-12', 'observed-1'], '번호가 달라도 때가 가까우면 같은 것');
-  assert.deepEqual(merge(catalog('10', NOW - DAY), codex).map((r) => r.id), ['11', 'scheduled-12', '10'], '목록에 아직 없는 새 초기화는 더한다');
-  assert.deepEqual(readCodex({ data: { latest_reset: null, scheduled_reset: null } }), []);
+  assert.deepEqual(joined(catalog('11', NOW), codex).map((r) => [r.id, r.source]), [['11', 'claude-resets.com'], ['scheduled-12', 'codex-resets.com']]);
+  assert.deepEqual(joined(catalog('observed-1', NOW - 10 * 60_000), codex).map((r) => r.id), ['scheduled-12', 'observed-1'], '번호가 달라도 때가 가까우면 같은 것');
+  assert.deepEqual(joined(catalog('10', NOW - DAY), codex).map((r) => r.id), ['11', 'scheduled-12', '10'], '목록에 아직 없는 새 초기화는 더한다');
+  assert.deepEqual(readCodex({ data: { latest_reset: null, scheduled_reset: null } }, { data: [] }), []);
 });
 
 test('쓸 수 있는 초기화권만 골라 준다', () => {
   const banked = (id: string, at: number, over: object = {}) => event(id, at, { resetType: 'banked', ...over });
-  const all = merge(readCatalog({ providers: { codex: { events: [
+  const all = joined(readCatalog({ providers: { codex: { events: [
     event('1', NOW - 3 * DAY), event('2', NOW - 9 * DAY), banked('3', NOW - 2 * DAY), banked('4', NOW - 15 * DAY), banked('5', NOW - 40 * DAY, { usableUntil: iso(NOW + 1) }), banked('6', NOW - DAY, { usableUntil: iso(NOW - 1) }),
     banked('7', NOW - 50 * DAY, { bankedDeadlines: [{ usableUntil: iso(NOW - DAY) }, { usableUntil: iso(NOW + DAY) }] }),
   ] } } }), []);
@@ -110,7 +125,7 @@ test('조건에 맞는 것만 새것부터 나눠 준다', async (t) => {
   const page = (await ask('/v1/resets?limit=2&offset=3')).body;
   assert.deepEqual([page.data.length, page.pagination], [2, { total: 5, limit: 2, offset: 3, hasMore: false }]);
   assert.deepEqual((await ask('/v1/status?provider=codex')).body.data.map((s: { provider: string; scheduled: unknown[] }) => [s.provider, s.scheduled.length]), [['codex', 1]]);
-  assert.equal(w.asked.length, 2, '15분 안에는 다시 묻지 않는다');
+  assert.equal(w.asked.length, ROUND, '15분 안에는 다시 묻지 않는다');
 });
 
 test('틀린 조건은 출처에 묻지 않고 바로 알려 준다', async (t) => {
@@ -126,39 +141,113 @@ test('틀린 조건은 출처에 묻지 않고 바로 알려 준다', async (t) 
   assert.deepEqual(w.asked, []);
 });
 
-test('한 곳이 막혀도 답하고, 막힌 것을 알린다', async (t) => {
+test('한 AI만 다루는 곳과 예비 목록을 읽는다', () => {
+  const list = readTracker('gemini-resets.com', { data: [
+    post('1', NOW, { kind: 'reset', reset_type: 'full', scope: 'all', verification: 'curated' }), post('2', NOW, { kind: 'reset', reset_type: 'banked', usable_until: iso(NOW + DAY) }), post('3', NOW, { kind: 'policy', reset_type: null }), post('4 5', NOW), null,
+  ] });
+  assert.deepEqual(list.map((r) => [r.id, r.provider, r.type, r.scope, r.deadlines.map((d) => d.until), r.note, r.url, r.verification, r.source]), [
+    ['1', 'gemini', 'regular', 'all', [], null, 'https://x.com/example/status/1', 'curated', 'gemini-resets.com'],
+    ['2', 'gemini', 'banked', null, [iso(NOW + DAY)], null, 'https://x.com/example/status/2', 'upstream', 'gemini-resets.com'],
+  ]);
+  const claude = readTokenResets({ data: [
+    spare('a', NOW, { event_type: 'banked_reset_grant', expires_at: iso(NOW + DAY), scope: { plans: ['max', 'pro', 'constructor'] }, summary: 'Made-up summary' }), spare('b', NOW, { event_type: 'quota_policy_change' }), spare('c', NOW, { status: 'retracted' }), spare('d', NOW, { provider: { slug: 'openai-codex' } }), spare('e', NOW, { slug: '../x' }),
+  ] });
+  assert.deepEqual(claude.map((r) => [r.id, r.type, r.scope, r.deadlines.length, r.note, r.url]), [['tokenresets-a', 'banked', 'Pro, Max', 1, null, 'https://tokenresets.com/events/made-up-a'], ['tokenresets-e', 'regular', null, 0, null, null]]);
+});
+
+test('AI마다 알려 주는 곳이 둘 이상이다', () => {
+  for (const p of PROVIDER_IDS) assert.ok(SOURCE_IDS.filter((id) => SOURCES[id].covers.includes(p)).length >= 2, p);
+});
+
+test('예비 목록은 원래 목록이 멈췄을 때만 나선다', () => {
+  const main = readCatalog({ providers: { claude: { events: [event('1', NOW - 5 * DAY)] } } });
+  const ids = (at: number, mainOk: boolean) => merge({ 'claude-resets.com': main, 'tokenresets.com': readTokenResets({ data: [spare('a', at)] }) }, { now: NOW, mainOk }).map((r) => r.id);
+  assert.deepEqual(ids(NOW - HOUR, true), ['1'], '목록이 답하고 있으면 하루는 기다린다');
+  assert.deepEqual(ids(NOW - 2 * DAY, true), ['tokenresets-a', '1'], '하루가 지나도 목록에 없으면 더한다');
+  assert.deepEqual(ids(NOW - HOUR, false), ['tokenresets-a', '1'], '목록이 막혔으면 바로 더한다');
+  assert.deepEqual(ids(NOW - 5 * DAY + 2 * HOUR, false), ['1'], '때가 조금 다른 같은 소식은 더하지 않는다');
+});
+
+test('정리된 목록이 막히면 원래 출처의 것으로 답하고, 돌아와도 번호가 같다', async (t) => {
   const { w, clock, ask } = await start(t);
-  w.down = 'claude-resets.com codex-resets.com';
+  w.down = 'all';
   const none = await ask('/v1/status');
   assert.deepEqual([none.code, none.body.error.code, none.headers.get('retry-after')], [503, 'sources_unavailable', '120']);
   w.down = 'claude-resets.com';
-  w.latest = post('1', NOW);
+  w.lists = { 'codex-resets.com': [post('1', NOW)], 'gemini-resets.com': [post('2', NOW)], 'grok.si-resets.com': [post('3', NOW)], 'musecode-resets.com': [post('4', NOW)], 'tokenresets.com': [spare('a', NOW)] };
   assert.equal((await ask('/v1/status')).code, 503, '막혔던 곳에 바로 또 묻지 않는다');
   clock.now += 2 * 60_000;
-  const half = (await ask('/v1/resets')).body;
-  assert.deepEqual([half.data.map((r: { id: string }) => r.id), half.meta.sources.map((s: { ok: boolean }) => s.ok)], [['1'], [false, true]]);
+  const spared = (await ask('/v1/resets')).body;
+  assert.deepEqual(spared.data.map((r: Reset) => [r.id, r.provider]), [['1', 'codex'], ['2', 'gemini'], ['3', 'grok'], ['4', 'muse'], ['tokenresets-a', 'claude']]);
+  assert.deepEqual(spared.meta.sources.filter((s: { ok: boolean }) => !s.ok).map((s: { name: string }) => s.name), ['claude-resets.com']);
   w.down = '';
-  w.events = { claude: [event('2', NOW)] };
-  clock.now += 2 * 60_000;
-  assert.equal((await ask('/v1/resets')).body.data.length, 2);
+  w.events = { claude: [event('5', NOW)], codex: [event('1', NOW)], gemini: [event('2', NOW)], grok: [event('3', NOW)], muse: [event('4', NOW)] };
+  clock.now += 15 * 60_000;
+  assert.deepEqual((await ask('/v1/resets')).body.data.map((r: Reset) => [r.id, r.source]), ['1', '2', '3', '4', '5'].map((id) => [id, 'claude-resets.com']));
   w.down = 'claude-resets.com';
   clock.now += 15 * 60_000;
   const kept = (await ask('/v1/resets')).body;
-  assert.deepEqual([kept.data.length, kept.meta.sources[0].ok, kept.meta.sources[0].updatedAt], [2, false, iso(NOW + 4 * 60_000)], '알던 것은 잊지 않는다');
+  assert.deepEqual([kept.data.length, kept.meta.sources[0].ok, kept.meta.sources[0].updatedAt], [5, false, iso(NOW + 17 * 60_000)], '알던 것은 잊지 않는다');
+  w.down = '';
+  w.events = {};
+  clock.now += 15 * 60_000;
+  assert.equal((await ask('/v1/resets')).body.data.length, 5, '갑자기 빈 답이 오면 있던 것을 지킨다');
+});
+
+test('껐다 켰을 때 모든 곳이 막혀 있어도 적어 둔 것으로 답한다', async (t) => {
+  const file = join(folder(t), 'deep', 'news.json');
+  const one = await start(t, { file });
+  one.w.events = { claude: [event('1', NOW)] };
+  one.w.scheduled = post('2', NOW, { scheduled_for: iso(NOW + DAY) });
+  assert.equal((await one.ask('/v1/resets')).body.data.length, 2);
+  const two = await start(t, { file });
+  two.w.down = 'all';
+  const again = (await two.ask('/v1/resets')).body;
+  assert.deepEqual([again.data.map((r: Reset) => r.id), again.meta.sources.every((s: { ok: boolean }) => !s.ok), again.meta.sources[0].updatedAt], [['1', 'scheduled-2'], true, iso(NOW)]);
+  two.clock.now += 3 * DAY;
+  assert.deepEqual((await two.ask('/v1/resets')).body.data.map((r: Reset) => r.id), ['1'], '오래된 예고는 뺀다');
+  for (const broken of ['{', '{"shape":0}', '{"shape":1,"sources":{"claude-resets.com":{"at":1,"resets":[{"id":"1"}]}}}']) {
+    writeFileSync(file, broken);
+    const three = await start(t, { file });
+    three.w.down = 'all';
+    assert.equal((await three.ask('/v1/resets')).code, 503, broken);
+  }
+});
+
+test('서버 없이 올려 둘 파일을 만들고, 모두 막혔으면 만들지 않는다', (t) => {
+  const dir = folder(t);
+  const [out, file] = [join(dir, 'site'), join(dir, 'news.json')];
+  const build = (down: string) => spawnSync(process.execPath, ['--import', new URL('build-news.mjs', import.meta.url).href, 'src/build.ts', out], { cwd: new URL('..', import.meta.url), env: { ...process.env, CACHE: file, DOWN: down }, encoding: 'utf8' });
+  const read = (name: string) => JSON.parse(readFileSync(join(out, name), 'utf8'));
+  assert.equal(build('all').status, 1);
+  assert.equal(existsSync(out), false);
+  const made = build('tokenresets.com');
+  assert.equal(made.status, 0, made.stderr);
+  assert.deepEqual([read('v1/resets.json').data.map((r: Reset) => r.id), read('v1/resets.json').pagination], [['1', '2'], { total: 2, limit: 2, offset: 0, hasMore: false }]);
+  assert.deepEqual(PROVIDER_IDS.map((p) => read(`v1/resets/${p}.json`).data.length), [1, 0, 0, 1, 0]);
+  assert.deepEqual(read('v1/status.json').data.map((s: { usable: unknown[] }) => s.usable.length), [1, 0, 0, 0, 0]);
+  assert.deepEqual(read('v1/status.json').meta.sources.map((s: { ok: boolean }) => s.ok), [true, true, true, true, true, false]);
+  const html = readFileSync(join(out, 'index.html'), 'utf8');
+  assert.match(html, /<html lang="ko" data-files>[\s\S]*Content-Security-Policy" content="default-src 'none'; script-src 'self';/);
+  for (const [, name] of html.matchAll(/(?:src|href)="([\w.]+)"/g)) assert.ok(existsSync(join(out, name!)), name);
+  // 다음에 만들 때는 올라가 있는 cache.json에서 이어 갑니다.
+  writeFileSync(file, readFileSync(join(out, 'cache.json')));
+  assert.equal(build('claude-resets.com').status, 0);
+  assert.deepEqual([read('v1/resets.json').data.length, read('v1/resets.json').meta.sources[0].ok], [2, false]);
 });
 
 test('한꺼번에 물어도 출처에는 한 번만 묻고, 느리면 있던 것을 준다', async (t) => {
-  const { w, clock, ask } = await start(t, 30);
+  const { w, clock, ask } = await start(t, { patience: 30 });
   w.events = { claude: [event('1', NOW)] };
   w.slow = 200;
   const first = await Promise.all([ask('/v1/status'), ask('/v1/resets'), ask('/v1/resets')]);
-  assert.deepEqual([first.map((r) => r.code), w.asked.length], [[200, 200, 200], 2]);
+  assert.deepEqual([first.map((r) => r.code), w.asked.length], [[200, 200, 200], ROUND]);
   w.events = { claude: [event('1', NOW), event('2', NOW + HOUR)] };
   clock.now += HOUR;
   assert.equal((await ask('/v1/resets')).body.data.length, 1);
   await new Promise((r) => setTimeout(r, 260));
   assert.equal((await ask('/v1/resets')).body.data.length, 2);
-  assert.equal(w.asked.length, 4);
+  assert.equal(w.asked.length, 2 * ROUND);
 });
 
 test('바뀐 것이 없으면 304로 답한다', async (t) => {

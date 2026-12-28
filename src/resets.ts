@@ -37,7 +37,7 @@ export interface Reset {
   title: { ko: string; en: string };
   /** 출처가 직접 정리한 요약 (영어). 지금은 클로드에만 있음 */
   note: string | null;
-  /** 알린 글 */
+  /** 알린 글. 예비로 받은 클로드 소식은 TokenResets의 기록 페이지 */
   url: string | null;
   /** curated 출처가 확인한 것 / provisional 아직 확인 중 / upstream 다른 곳에서 저절로 가져온 것 */
   verification: 'curated' | 'provisional' | 'upstream';
@@ -54,14 +54,29 @@ export interface Status {
   usable: Reset[];
 }
 
-export const SOURCES = {
-  'claude-resets.com': { url: 'https://claude-resets.com/', api: 'https://claude-resets.com/api/resets', license: 'CC BY 4.0' },
-  'codex-resets.com': { url: 'https://codex-resets.com/', api: 'https://codex-resets.com/api/v1/status', license: null },
-} as const;
-export type SourceId = keyof typeof SOURCES;
+interface Source {
+  url: string;
+  /** 물을 주소. 여럿이면 모두 받아야 받은 것으로 봅니다. */
+  api: string[];
+  license: string | null;
+  /** 이곳이 알려 주는 AI. 한 곳이 멈춰도 이어지도록 AI마다 두 곳씩 둡니다. */
+  covers: Provider[];
+}
+export type SourceId = 'claude-resets.com' | 'codex-resets.com' | 'gemini-resets.com' | 'grok.si-resets.com' | 'musecode-resets.com' | 'tokenresets.com';
+export const SOURCES: Record<SourceId, Source> = {
+  'claude-resets.com': { url: 'https://claude-resets.com/', api: ['https://claude-resets.com/api/resets'], license: 'CC BY 4.0', covers: PROVIDER_IDS },
+  'codex-resets.com': { url: 'https://codex-resets.com/', api: ['https://codex-resets.com/api/v1/status', 'https://codex-resets.com/api/v1/resets?limit=100'], license: null, covers: ['codex'] },
+  'gemini-resets.com': { url: 'https://gemini-resets.com/', api: ['https://gemini-resets.com/api/v1/resets?kind=all&limit=200'], license: 'CC BY 4.0', covers: ['gemini'] },
+  'grok.si-resets.com': { url: 'https://grok.si-resets.com/', api: ['https://grok.si-resets.com/api/v1/resets?kind=all&limit=200'], license: 'CC BY 4.0', covers: ['grok'] },
+  'musecode-resets.com': { url: 'https://musecode-resets.com/', api: ['https://musecode-resets.com/api/v1/resets?kind=all&limit=200'], license: 'CC BY 4.0', covers: ['muse'] },
+  'tokenresets.com': { url: 'https://tokenresets.com/', api: ['https://tokenresets.com/api/v1/events?provider=anthropic-claude&limit=100'], license: null, covers: ['claude'] },
+};
 export const SOURCE_IDS = Object.keys(SOURCES) as SourceId[];
+/** 다섯 AI를 모두 정리해 둔 곳. 다른 곳의 것은 여기에 없는 새 소식만 더합니다. */
+export const MAIN: SourceId = 'claude-resets.com';
 
-const DAY = 24 * 3600_000;
+const HOUR = 3600_000;
+const DAY = 24 * HOUR;
 type Raw = Record<string, unknown>;
 const object = (v: unknown): Raw | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Raw) : null);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -123,29 +138,68 @@ export function readCatalog(raw: unknown): Reset[] {
     }),
   );
 }
-/** 코덱스의 예고와 마지막 초기화를 읽습니다. 글을 다시 싣는 조건이 적혀 있지 않은 곳이라 사실과 주소만 씁니다. */
-export function readCodex(raw: unknown): Reset[] {
-  const data = object(object(raw)?.data);
-  if (!data) throw new Error('모르는 모양의 답');
-  const one = (v: unknown, status: Reset['status']): Reset[] => {
-    const e = object(v);
+/** 한 AI만 다루는 곳들의 목록을 읽습니다. 모두 같은 모양입니다. 설명은 X의 글 그대로라 싣지 않습니다. */
+export function readTracker(source: SourceId, raw: unknown): Reset[] {
+  const provider = SOURCES[source].covers[0]!;
+  const events = object(raw)?.data;
+  if (!Array.isArray(events)) throw new Error('모르는 모양의 답');
+  return events.flatMap((r): Reset[] => {
+    const e = object(r);
     const [id, announcedAt] = [ident(e?.id), time(e?.announced_at)];
-    if (!e || !id || !announcedAt) return [];
+    if (!e || !id || !announcedAt || (e.kind ?? 'reset') !== 'reset') return [];
     const type = e.reset_type === 'banked' ? 'banked' : 'regular';
+    const until = time(e.usable_until);
     return [{
-      // 해 줬다는 소식도 같은 글의 번호로 올 수 있어서 구별합니다.
-      id: status === 'scheduled' ? `scheduled-${id}` : id, provider: 'codex', type, status, announcedAt, scheduledFor: status === 'scheduled' ? time(e.scheduled_for) : null,
-      scope: null, coverage: null, deadlines: [], conditions: [], title: titleOf('codex', type, status, null), note: null, url: link(object(e.source)?.url), verification: 'upstream', source: 'codex-resets.com',
+      id, provider, type, status: 'announced', announcedAt, scheduledFor: null, scope: words(e.scope, 200), coverage: null, deadlines: until ? [{ scope: null, until, conditions: [] }] : [], conditions: [],
+      title: titleOf(provider, type, 'announced', null), note: null, url: link(object(e.source)?.url), verification: e.verification === 'curated' || e.verification === 'provisional' ? e.verification : 'upstream', source,
     }];
-  };
-  return [...one(data.scheduled_reset, 'scheduled'), ...one(data.latest_reset, 'announced')];
+  });
 }
-/** 두 곳의 소식을 합쳐 새것부터 늘어놓습니다. 같은 초기화가 두 곳에 있으면 설명이 많은 목록의 것을 씁니다. */
-export function merge(catalog: Reset[], codex: Reset[]): Reset[] {
-  const newest = Math.max(0, ...catalog.filter((r) => r.provider === 'codex').map((r) => Date.parse(r.announcedAt)));
-  // 목록에는 글 대신 알아챈 때로 적힌 것도 있어서, 번호가 달라도 30분 안쪽이면 같은 것으로 봅니다.
-  const extra = codex.filter((r) => r.status === 'scheduled' || (!catalog.some((c) => c.id === r.id) && Date.parse(r.announcedAt) - newest > 30 * 60_000));
-  return [...catalog, ...extra].sort((a, b) => b.announcedAt.localeCompare(a.announcedAt) || a.id.localeCompare(b.id));
+/** 코덱스의 예고와 목록을 읽습니다. 글을 다시 싣는 조건이 적혀 있지 않은 곳이라 사실과 주소만 씁니다. */
+export function readCodex(status: unknown, resets: unknown): Reset[] {
+  const data = object(object(status)?.data);
+  if (!data) throw new Error('모르는 모양의 답');
+  const type = object(data.scheduled_reset)?.reset_type === 'banked' ? 'banked' : 'regular';
+  const ahead = readTracker('codex-resets.com', { data: [data.scheduled_reset] }).map((r): Reset => ({
+    // 해 줬다는 소식도 같은 글의 번호로 올 수 있어서 구별합니다.
+    ...r, id: `scheduled-${r.id}`, status: 'scheduled', scheduledFor: time(object(data.scheduled_reset)?.scheduled_for), title: titleOf('codex', type, 'scheduled', null),
+  }));
+  return [...ahead, ...readTracker('codex-resets.com', resets)];
+}
+const PLAN: Record<string, string> = { pro: 'Pro', max: 'Max', ultra: 'Ultra', team: 'Team', enterprise: 'Enterprise', 'any-paid': 'Paid plans' };
+/** 클로드의 예비 목록을 읽습니다. 알린 글 대신 그곳의 기록 페이지를 가리킵니다. */
+export function readTokenResets(raw: unknown): Reset[] {
+  const events = object(raw)?.data;
+  if (!Array.isArray(events)) throw new Error('모르는 모양의 답');
+  return events.flatMap((r): Reset[] => {
+    const e = object(r);
+    const [id, announcedAt, slug] = [ident(e?.id), time(e?.announced_at), ident(e?.slug)];
+    const type = e?.event_type === 'hard_reset' ? 'regular' : e?.event_type === 'banked_reset_grant' ? 'banked' : null;
+    if (!e || !id || !announcedAt || !type || object(e.provider)?.slug !== 'anthropic-claude' || (e.status !== 'published' && e.status !== 'corrected')) return [];
+    const until = time(e.expires_at);
+    return [{
+      id: `tokenresets-${id}`, provider: 'claude', type, status: 'announced', announcedAt, scheduledFor: null, scope: Object.keys(PLAN).filter((p) => list(object(e.scope)?.plans).includes(p)).map((p) => PLAN[p]).join(', ') || null, coverage: null,
+      deadlines: until ? [{ scope: null, until, conditions: [] }] : [], conditions: [], title: titleOf('claude', type, 'announced', null), note: null, url: slug && `https://tokenresets.com/events/${slug}`, verification: 'upstream', source: 'tokenresets.com',
+    }];
+  });
+}
+/**
+ * 여러 곳의 소식을 합쳐 새것부터 늘어놓습니다. 정리해 둔 목록을 바탕으로 두고, 다른 곳에서는 그 목록의 마지막 소식보다 새것만 더합니다.
+ * 목록에는 글 대신 알아챈 때로 적힌 것도 있어서, 번호가 달라도 때가 가까우면 같은 것으로 봅니다.
+ */
+export function merge(lists: Partial<Record<SourceId, Reset[]>>, { now, mainOk }: { now: number; mainOk: boolean }): Reset[] {
+  const main = lists[MAIN] ?? [];
+  const extra = SOURCE_IDS.filter((id) => id !== MAIN).flatMap((id) => {
+    // TokenResets는 글의 번호를 주지 않고 같은 일을 다른 글의 때로 적기도 해서 넉넉히 봅니다. 목록이 답하고 있으면 하루는 그쪽을 기다립니다.
+    const [apart, hold] = id === 'tokenresets.com' ? [6 * HOUR, mainOk ? DAY : 0] : [HOUR / 2, 0];
+    return (lists[id] ?? []).filter((r) => {
+      if (r.status === 'scheduled') return true;
+      const at = Date.parse(r.announcedAt);
+      const newest = Math.max(0, ...main.filter((c) => c.provider === r.provider).map((c) => Date.parse(c.announcedAt)));
+      return at - newest > apart && now - at >= hold && !main.some((c) => c.id === r.id);
+    });
+  });
+  return [...main, ...extra].sort((a, b) => b.announcedAt.localeCompare(a.announcedAt) || a.id.localeCompare(b.id));
 }
 export function statusOf(all: Reset[], providers: Provider[], now: number): Status[] {
   const usable = (r: Reset) => (r.deadlines.length ? r.deadlines.some((d) => Date.parse(d.until) > now) : now - Date.parse(r.announcedAt) < 14 * DAY);

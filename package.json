@@ -1,6 +1,6 @@
 {
   "name": "ai-resets-api",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "클로드, 코덱스, 제미나이 등의 사용량 초기화 소식과 초기화권을 한 모양의 JSON으로 주는 API",
   "private": true,
   "license": "MIT",
@@ -8,6 +8,7 @@
   "engines": { "node": ">=22.18" },
   "scripts": {
     "start": "node src/main.ts",
+    "build": "node src/build.ts",
     "test": "node --test --test-timeout=30000 \"test/*.test.ts\"",
     "check": "tsc --noEmit"
   },

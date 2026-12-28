@@ -50,7 +50,7 @@ function reader(q: URLSearchParams, known: string[]) {
 /** 브라우저로 열었을 때 보여 주는 화면. API와 같은 답을 받아서 그립니다. */
 const FILES: Record<string, { body: Buffer; type: string }> = Object.fromEntries(([['/', 'index.html', 'text/html'], ['/app.js', 'app.js', 'text/javascript'], ['/style.css', 'style.css', 'text/css']] as const)
   .map(([path, name, type]) => [path, { body: readFileSync(new URL(`../web/${name}`, import.meta.url)), type: `${type}; charset=utf-8` }]));
-const POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+export const POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 type Answer = { data: unknown } & Record<string, unknown>;
 const ROUTES: Record<string, (q: URLSearchParams, s: Snapshot, now: number) => Answer> = {
@@ -94,7 +94,7 @@ export function createApi({ feed = new Feed(), clock = Date.now }: { feed?: Feed
         return fail(400, { code: 'invalid_parameter', message: e.message, parameter: e.parameter.slice(0, 60) });
       }
       const snapshot = await feed.read(clock());
-      if (!snapshot) return fail(503, { code: 'sources_unavailable', message: 'Neither source could be reached yet. Try again in a few minutes.' }, { 'retry-after': '120' });
+      if (!snapshot) return fail(503, { code: 'sources_unavailable', message: 'No source could be reached yet. Try again in a few minutes.' }, { 'retry-after': '120' });
       const found = route(url.searchParams, snapshot, clock());
       // 받은 때만 바뀌었으면 같은 답으로 봅니다.
       const etag = `W/"${createHash('sha256').update(JSON.stringify([found, snapshot.sources.map((s) => s.ok)])).digest('base64url').slice(0, 27)}"`;

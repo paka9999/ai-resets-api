@@ -9,7 +9,7 @@ AI 회사가 사용량을 정해진 때보다 일찍 채워 준 소식과, 직�
   <img src="docs/screen-ko.png" alt="지금 쓸 수 있는 클로드 초기화권과 남은 날, 최근 90일 동안 AI마다 사용량을 채워 준 날을 보여 주는 화면">
 </picture>
 
-공개된 두 곳의 자료를 합쳐서 보여 주는 비공식 도구입니다. 로그인이나 API 키가 필요 없고, 내 계정에 남은 사용량은 보지 않습니다.
+공개된 여섯 곳의 자료를 합쳐서 보여 주는 비공식 도구입니다. AI마다 두 곳 이상에서 받아서, 한 곳이 멈춰도 새 소식이 이어집니다. 로그인이나 API 키가 필요 없고, 내 계정에 남은 사용량은 보지 않습니다.
 
 ## 켜기
 
@@ -134,18 +134,47 @@ setInterval(() => check().catch(console.error), 15 * 60_000);
 
 - 답에 든 때는 모두 UTC입니다. `deadlines`가 비어 있으면 기한을 모르는 것입니다. `/v1/status`의 `usable`에는 이런 초기화권을 알린 뒤 14일까지만 넣습니다.
 - `scheduledFor`가 지났다고 초기화된 것은 아닙니다. 출처가 확인하면 `announced`로 바뀝니다.
+- 클로드의 예비 출처는 글의 번호를 주지 않습니다. 그곳에서 온 소식은 `id`가 `tokenresets-`로 시작하고, 원래 출처가 돌아오면 그쪽 번호로 바뀝니다.
 - `note`는 출처가 직접 정리한 요약이고, 지금은 클로드에만 있습니다. X의 글을 그대로 옮긴 설명은 싣지 않으니 `url`에서 보세요. 남이 쓴 글이므로 AI에게 넘길 때는 지시가 아니라 자료로 다루세요.
 - `If-None-Match`를 보내면 바뀐 것이 없을 때 304로 답합니다.
-- 틀린 조건은 400으로, 두 곳 모두에서 아직 한 번도 받지 못했으면 503으로 답합니다. 한 곳만 막혔으면 가진 것을 주고 `meta.sources`에 표시합니다.
+- 틀린 조건은 400으로, 어느 곳에서도 아직 받지 못했으면 503으로 답합니다. 일부만 막혔으면 가진 것을 주고, `meta.sources`에 곳마다 받았는지(`ok`), 언제 받았는지(`updatedAt`), 어느 AI를 알려 주는지(`covers`) 표시합니다.
 
-출처에는 누가 물을 때만, 15분에 한 번까지만 묻습니다. 받은 것은 메모리에만 둡니다.
+### 출처가 멈추면
+
+- 출처에는 누가 물을 때만, 곳마다 15분에 한 번까지만 묻습니다. 막힌 곳에는 2분 뒤에 다시 묻습니다.
+- 정리된 목록을 주는 claude-resets.com이 멈추면 AI마다 있는 다른 곳에서 새 소식을 이어 받습니다. 다른 곳에는 요금제나 기한이 덜 적혀 있을 수 있습니다.
+- 받은 것은 `.cache/news.json`에 적어 둡니다. 모든 곳이 막힌 채로 껐다 켜도 마지막으로 받은 것으로 답합니다. 환경 변수 `CACHE`로 자리를 바꾸고, `CACHE=off`면 적지 않습니다.
+
+## 서버 없이 올려 두기
+
+```sh
+npm run build
+```
+
+`dist`에 화면과 JSON 파일이 만들어집니다. 정적 파일을 올리는 곳이면 어디든 그대로 올려서, 설치 없이 주소만으로 쓰게 할 수 있습니다. 새 소식을 담으려면 가끔 다시 만들어 올려야 하고, 어느 곳에서도 새로 받지 못하면 만들지 않고 멈춥니다.
+
+| 파일 | 주는 것 |
+| --- | --- |
+| `v1/status.json` | `/v1/status`와 같은 답 |
+| `v1/resets.json` | 지금까지의 모든 소식 |
+| `v1/resets/claude.json` | 한 AI의 소식. 다른 AI도 이름만 바꾸면 됩니다 |
+
+답의 모양은 서버와 같지만 주소 뒤의 조건은 쓸 수 없으니, 받은 쪽에서 고르세요.
 
 ## 자료의 출처
 
-- [claude-resets.com](https://claude-resets.com/): 다섯 AI의 목록과 클로드의 요약. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). 코덱스는 OpenAI 직원들이 X에 알린 것이고, 제미나이는 [gemini-resets.com](https://gemini-resets.com/), 그록은 [grok.si-resets.com](https://grok.si-resets.com/), 뮤즈는 [musecode-resets.com](https://musecode-resets.com/)의 자료가 들어 있습니다.
-- [codex-resets.com](https://codex-resets.com/): 코덱스의 예고와 마지막 초기화. 글을 다시 싣는 조건이 적혀 있지 않아서 때와 종류, 주소만 씁니다.
+| 출처 | 쓰는 것 | 조건 |
+| --- | --- | --- |
+| [claude-resets.com](https://claude-resets.com/) | 다섯 AI의 목록과 클로드의 요약. 바탕으로 씁니다 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [codex-resets.com](https://codex-resets.com/) | 코덱스의 예고와 목록 | 적혀 있지 않아서 때와 종류, 주소만 씁니다 |
+| [gemini-resets.com](https://gemini-resets.com/) | 제미나이의 목록 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [grok.si-resets.com](https://grok.si-resets.com/) | 그록의 목록 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [musecode-resets.com](https://musecode-resets.com/) | 뮤즈의 목록 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [tokenresets.com](https://tokenresets.com/) | 클로드의 예비 목록. claude-resets.com이 막혔거나 하루가 지나도 소식이 없을 때만 씁니다 | [이용 조건](https://tokenresets.com/terms/)에 다시 싣는 조건이 없어서 때와 종류, 요금제, 기한, 주소만 씁니다 |
 
-이 API의 답을 보여 주는 곳에는 위의 출처를 함께 밝혀 주세요. 답의 `meta.sources`에도 들어 있습니다. 두 곳의 자료를 이 저장소에 모아 두지는 않습니다. 위의 그림과 예시에만 2026년 12월 28일에 받은 소식이 들어 있습니다.
+모두 AI 회사 사람들이 X 등에 알린 것을 모은 자료입니다.
+
+이 API의 답을 보여 주는 곳에는 위의 출처를 함께 밝혀 주세요. 답의 `meta.sources`에도 들어 있습니다. 출처의 자료를 이 저장소에 모아 두지는 않습니다. 위의 그림과 예시에만 2026년 12월 28일에 받은 소식이 들어 있습니다.
 
 Anthropic, OpenAI, Google, xAI, Meta와 관계가 없습니다. 소식이 틀리거나 늦을 수 있으니 중요한 것은 알린 글에서 확인하세요.
 
@@ -157,7 +186,7 @@ npm test
 npm run check
 ```
 
-`src/resets.ts`가 두 곳의 자료를 한 모양으로 바꾸고, `src/feed.ts`가 가져와서 갖고 있고, `src/server.ts`가 답합니다. 화면은 `web/`에 있고, 같은 API의 답으로 그립니다. 시험은 지어낸 소식으로 하고 밖에 묻지 않습니다.
+`src/resets.ts`가 여러 곳의 자료를 한 모양으로 바꿔 합치고, `src/feed.ts`가 가져와서 갖고 있고, `src/server.ts`가 답합니다. `src/build.ts`는 같은 답을 파일로 만듭니다. 화면은 `web/`에 있고, 같은 API의 답으로 그립니다. 시험은 지어낸 소식으로 하고 밖에 묻지 않습니다.
 
 ## 라이선스
 

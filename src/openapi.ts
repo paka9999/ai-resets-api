@@ -18,7 +18,7 @@ const which = query('provider', text, `One or more, separated by commas: ${PROVI
 
 export const openapi = {
   openapi: '3.1.0',
-  info: { title: 'AI resets API', version: '1.0.0', description: 'Early usage-limit resets and banked reset credits announced by AI companies, in one shape. Unofficial. Data: claude-resets.com (CC BY 4.0) and codex-resets.com.' },
+  info: { title: 'AI resets API', version: '1.0.0', description: 'Early usage-limit resets and banked reset credits announced by AI companies, in one shape. Unofficial. Credit the sources listed in meta.sources wherever you show the data.' },
   paths: {
     '/v1/status': get('Last reset, announced-ahead resets and still usable banked resets for each AI', [which], shape({ data: many(ref('Status')), meta: ref('Meta') })),
     '/v1/resets': get('Every known reset, newest first', [
@@ -34,7 +34,7 @@ export const openapi = {
       }),
       Deadline: shape({ scope: maybe(text), until: time, conditions: many(text) }),
       Status: shape({ provider, name: both, lastReset: { anyOf: [ref('Reset'), { type: 'null' }] }, scheduled: many(ref('Reset')), usable: many(ref('Reset')) }),
-      Meta: shape({ version: text, sources: many(shape({ name: { type: 'string', enum: SOURCE_IDS }, url: text, license: maybe(text), ok: { type: 'boolean' }, updatedAt: maybe(time) })) }),
+      Meta: shape({ version: text, sources: many(shape({ name: { type: 'string', enum: SOURCE_IDS }, url: text, license: maybe(text), covers: many(provider), ok: { type: 'boolean' }, updatedAt: maybe(time) })) }),
       Error: shape({ error: { type: 'object', required: ['code', 'message'], properties: { code: text, message: text, parameter: text } } }),
     },
   },
