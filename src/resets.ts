@@ -66,9 +66,9 @@ export type SourceId = 'claude-resets.com' | 'codex-resets.com' | 'gemini-resets
 export const SOURCES: Record<SourceId, Source> = {
   'claude-resets.com': { url: 'https://claude-resets.com/', api: ['https://claude-resets.com/api/resets'], license: 'CC BY 4.0', covers: PROVIDER_IDS },
   'codex-resets.com': { url: 'https://codex-resets.com/', api: ['https://codex-resets.com/api/v1/status', 'https://codex-resets.com/api/v1/resets?limit=100'], license: null, covers: ['codex'] },
-  'gemini-resets.com': { url: 'https://gemini-resets.com/', api: ['https://gemini-resets.com/api/v1/resets?kind=all&limit=200'], license: 'CC BY 4.0', covers: ['gemini'] },
-  'grok.si-resets.com': { url: 'https://grok.si-resets.com/', api: ['https://grok.si-resets.com/api/v1/resets?kind=all&limit=200'], license: 'CC BY 4.0', covers: ['grok'] },
-  'musecode-resets.com': { url: 'https://musecode-resets.com/', api: ['https://musecode-resets.com/api/v1/resets?kind=all&limit=200'], license: 'CC BY 4.0', covers: ['muse'] },
+  'gemini-resets.com': { url: 'https://gemini-resets.com/', api: ['https://gemini-resets.com/api/v1/status', 'https://gemini-resets.com/api/v1/resets?kind=all&limit=200'], license: 'CC BY 4.0', covers: ['gemini'] },
+  'grok.si-resets.com': { url: 'https://grok.si-resets.com/', api: ['https://grok.si-resets.com/api/v1/status', 'https://grok.si-resets.com/api/v1/resets?kind=all&limit=200'], license: 'CC BY 4.0', covers: ['grok'] },
+  'musecode-resets.com': { url: 'https://musecode-resets.com/', api: ['https://musecode-resets.com/api/v1/status', 'https://musecode-resets.com/api/v1/resets?kind=all&limit=200'], license: 'CC BY 4.0', covers: ['muse'] },
   'tokenresets.com': { url: 'https://tokenresets.com/', api: ['https://tokenresets.com/api/v1/events?provider=anthropic-claude&limit=100'], license: null, covers: ['claude'] },
 };
 export const SOURCE_IDS = Object.keys(SOURCES) as SourceId[];
@@ -155,16 +155,17 @@ export function readTracker(source: SourceId, raw: unknown): Reset[] {
     }];
   });
 }
-/** 코덱스의 예고와 목록을 읽습니다. 글을 다시 싣는 조건이 적혀 있지 않은 곳이라 사실과 주소만 씁니다. */
-export function readCodex(status: unknown, resets: unknown): Reset[] {
+/** 한 AI만 다루는 곳의 예고와 목록을 함께 읽습니다. 예고는 곳마다 칸 이름이 조금 다릅니다. */
+export function readWithAhead(source: SourceId, status: unknown, resets: unknown): Reset[] {
   const data = object(object(status)?.data);
   if (!data) throw new Error('모르는 모양의 답');
-  const type = object(data.scheduled_reset)?.reset_type === 'banked' ? 'banked' : 'regular';
-  const ahead = readTracker('codex-resets.com', { data: [data.scheduled_reset] }).map((r): Reset => ({
+  const e = object(data.scheduled_reset);
+  const ahead = e ? readTracker(source, { data: [{ id: e.id ?? e.tweet_id, reset_type: e.reset_type, announced_at: e.announced_at ?? e.observed_at, source: e.source ?? { url: e.tweet_url } }] }) : [];
+  return [
     // 해 줬다는 소식도 같은 글의 번호로 올 수 있어서 구별합니다.
-    ...r, id: `scheduled-${r.id}`, status: 'scheduled', scheduledFor: time(object(data.scheduled_reset)?.scheduled_for), title: titleOf('codex', type, 'scheduled', null),
-  }));
-  return [...ahead, ...readTracker('codex-resets.com', resets)];
+    ...ahead.map((r): Reset => ({ ...r, id: `scheduled-${r.id}`, status: 'scheduled', scheduledFor: time(e?.scheduled_for), title: titleOf(r.provider, r.type, 'scheduled', null) })),
+    ...readTracker(source, resets),
+  ];
 }
 const PLAN: Record<string, string> = { pro: 'Pro', max: 'Max', ultra: 'Ultra', team: 'Team', enterprise: 'Enterprise', 'any-paid': 'Paid plans' };
 /** 클로드의 예비 목록을 읽습니다. 알린 글 대신 그곳의 기록 페이지를 가리킵니다. */

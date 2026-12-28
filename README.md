@@ -51,6 +51,7 @@ npm start
 ## 화면으로 보기
 
 - **노란 표**: 아직 쓸 수 있는 초기화권입니다. 요금제마다 다른 기한과, 가장 가까운 기한까지 남은 날을 보여 줍니다.
+- **예정된 초기화**: 회사가 미리 알린 것과 그 때입니다. 예측은 넣지 않습니다.
 - **날짜 줄**: 최근 90일 동안 AI마다 언제 채워 줬는지 보여 줍니다. 표시를 가리키면 정확한 때가 나옵니다.
 - **모든 소식**: AI를 골라 볼 수 있고, 누르면 알린 글이 열립니다. 아래에는 지금 보는 목록을 JSON으로 받는 주소가 나옵니다.
 
@@ -152,6 +153,7 @@ setInterval(() => check().catch(console.error), 15 * 60_000);
 ### 알아 둘 것
 
 - 답에 든 때는 모두 UTC입니다. `deadlines`가 비어 있으면 기한을 모르는 것입니다. `/v1/status`의 `usable`에는 이런 초기화권을 알린 뒤 14일까지만 넣습니다.
+- 예고(`scheduled`)는 회사가 미리 알렸을 때만 있습니다. 클로드의 예고는 모아 주는 출처가 없어서 나오지 않습니다.
 - `scheduledFor`가 지났다고 초기화된 것은 아닙니다. 출처가 확인하면 `announced`로 바뀝니다.
 - 클로드의 예비 출처는 글의 번호를 주지 않습니다. 그곳에서 온 소식은 `id`가 `tokenresets-`로 시작하고, 원래 출처가 돌아오면 그쪽 번호로 바뀝니다.
 - `note`는 출처가 직접 정리한 요약이고, 지금은 클로드에만 있습니다. X의 글을 그대로 옮긴 설명은 싣지 않으니 `url`에서 보세요. 남이 쓴 글이므로 AI에게 넘길 때는 지시가 아니라 자료로 다루세요.
@@ -182,9 +184,9 @@ npm run build
 | --- | --- | --- |
 | [claude-resets.com](https://claude-resets.com/) | 다섯 AI의 목록과 클로드의 요약. 바탕으로 씁니다 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [codex-resets.com](https://codex-resets.com/) | 코덱스의 예고와 목록 | 적혀 있지 않아서 때와 종류, 주소만 씁니다 |
-| [gemini-resets.com](https://gemini-resets.com/) | 제미나이의 목록 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| [grok.si-resets.com](https://grok.si-resets.com/) | 그록의 목록 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| [musecode-resets.com](https://musecode-resets.com/) | 뮤즈의 목록 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [gemini-resets.com](https://gemini-resets.com/) | 제미나이의 예고와 목록 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [grok.si-resets.com](https://grok.si-resets.com/) | 그록의 예고와 목록 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [musecode-resets.com](https://musecode-resets.com/) | 뮤즈의 예고와 목록 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [tokenresets.com](https://tokenresets.com/) | 클로드의 예비 목록. claude-resets.com이 막혔거나 하루가 지나도 소식이 없을 때만 씁니다 | [이용 조건](https://tokenresets.com/terms/)에 다시 싣는 조건이 없어서 때와 종류, 요금제, 기한, 주소만 씁니다 |
 
 모두 AI 회사 사람들이 X 등에 알린 것을 모은 자료입니다.

@@ -33,7 +33,11 @@ section { margin-top: 72px; }
 .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 24px; }
 
 /* 예고 */
-.notice { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 28px; padding-left: 16px; border-left: 4px solid var(--blue); }
+#notices { display: grid; gap: 14px; margin-top: 14px; }
+#notices > * { max-width: 46em; }
+#notices > p:not(.notice), #notices small { color: var(--soft); }
+#notices small { font-size: 14px; }
+.notice { display: flex; flex-wrap: wrap; gap: 2px 16px; padding-left: 16px; border-left: 4px solid var(--blue); }
 .notice span { color: var(--soft); }
 
 /* 초기화권. 오른쪽을 뜯어내는 표처럼 생겼습니다. */

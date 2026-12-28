@@ -12,6 +12,7 @@ const TEXT = {
     until: (d) => `${d}까지`, ended: (d) => `${d}에 끝났어요`, everyone: '모든 이용자', unknown: '기한은 알려지지 않았어요',
     days: (n) => [`${n}일`, '남았어요'], hours: (n) => [`${n}시간`, '남았어요'], noDate: ['?', '기한 모름'], post: '알린 글 보기',
     planned: (d) => `${d}에 해 준다고 했어요`, plannedPast: (d) => `${d}에 해 준다고 했고, 아직 확인되지 않았어요`, plannedOpen: '언제인지는 아직 알리지 않았어요',
+    ahead: '예정된 초기화', noAhead: '지금 예고된 초기화는 없어요. 회사가 미리 알리면 여기에 날짜가 나와요.', noClaude: '클로드의 예고는 모아 주는 곳이 없어서 나오지 않아요.',
     lanes: `최근 ${SPAN}일 동안 채워 준 날`, regular: '저절로 채워짐', banked: '초기화권 지급', today: '오늘', last: (r) => `마지막 소식 ${r}`, never: '아직 소식이 없어요', count: (n) => `${n}번`,
     lane: (name, n) => `${name}, 최근 ${SPAN}일 동안 ${n}번`,
     news: '모든 소식', filter: 'AI 고르기', all: '전체', more: '더 보기', empty: '아직 소식이 없어요', address: '이 목록을 JSON으로 받는 주소', copy: '복사', copied: '복사했어요', open: 'JSON 열기',
@@ -27,6 +28,7 @@ const TEXT = {
     until: (d) => `until ${d}`, ended: (d) => `ended ${d}`, everyone: 'Everyone', unknown: 'No deadline was announced',
     days: (n) => [n, `day${n === 1 ? '' : 's'} left`], hours: (n) => [n, `hour${n === 1 ? '' : 's'} left`], noDate: ['?', 'deadline unknown'], post: 'Read the post',
     planned: (d) => `Announced for ${d}`, plannedPast: (d) => `Announced for ${d}, not confirmed yet`, plannedOpen: 'No time announced yet',
+    ahead: 'Announced ahead', noAhead: 'No reset has been announced ahead right now. When a company gives a date, it shows here.', noClaude: 'No source collects this for Claude, so Claude is not included.',
     lanes: `Resets in the last ${SPAN} days`, regular: 'Limits refilled', banked: 'Banked reset granted', today: 'Today', last: (r) => `Latest ${r}`, never: 'Nothing yet', count: (n) => `${n}×`,
     lane: (name, n) => `${name}, ${n} in the last ${SPAN} days`,
     news: 'All news', filter: 'Choose an AI', all: 'All', more: 'Show more', empty: 'Nothing here yet', address: 'Get this list as JSON', copy: 'Copy', copied: 'Copied', open: 'Open JSON',
@@ -174,7 +176,11 @@ function draw(sources) {
   const usable = status.flatMap((s) => s.usable.map((r) => ticket(r, s.name[lang])));
   $('answer').textContent = t().answer(usable.length);
   $('what').textContent = t().what;
-  $('notices').replaceChildren(...status.flatMap((s) => s.scheduled.map(notice)));
+  // 가까운 것부터, 때를 알리지 않은 것은 뒤에 둡니다.
+  const due = (r) => (r.scheduledFor ? Date.parse(r.scheduledFor) : Number.MAX_VALUE);
+  const ahead = status.flatMap((s) => s.scheduled).sort((a, b) => due(a) - due(b));
+  $('ahead-title').textContent = t().ahead;
+  $('notices').replaceChildren(...(ahead.length ? ahead.map(notice) : [el('p', { textContent: t().noAhead })]), el('small', { textContent: t().noClaude }));
   $('tickets').replaceChildren(...usable);
   $('days-title').textContent = t().lanes;
   $('legend').replaceChildren(...['regular', 'banked'].map((k) => el('span', {}, el('i', { className: `mark ${k}` }), t()[k])));
@@ -190,13 +196,12 @@ function draw(sources) {
     return b;
   }));
   news();
-  $('days').hidden = $('news').hidden = false;
+  $('ahead').hidden = $('days').hidden = $('news').hidden = false;
 }
 function failed(e) {
   console.error(e);
   status = null;
-  $('days').hidden = $('news').hidden = true;
-  $('notices').replaceChildren();
+  $('ahead').hidden = $('days').hidden = $('news').hidden = true;
   $('answer').textContent = t().failed;
   $('what').textContent = t().why;
   const again = el('button', { id: 'retry', type: 'button', textContent: t().retry });

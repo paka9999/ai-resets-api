@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAIN, merge, PROVIDER_IDS, readCatalog, readCodex, readTokenResets, readTracker, SOURCE_IDS, SOURCES, type Provider, type Reset, type SourceId } from './resets.ts';
+import { MAIN, merge, PROVIDER_IDS, readCatalog, readTokenResets, readWithAhead, SOURCE_IDS, SOURCES, type Provider, type Reset, type SourceId } from './resets.ts';
 
 const EVERY = 15 * 60_000;
 const AGAIN = 2 * 60_000;
@@ -10,10 +10,7 @@ const MOST = 5 * 1024 * 1024;
 const OLD = 2 * 24 * 3600_000;
 /** 적어 둔 것의 모양이 바뀌면 올립니다. 다른 판이 적은 것은 읽지 않습니다. */
 const SHAPE = 1;
-const READ: Record<SourceId, (...raw: unknown[]) => Reset[]> = {
-  'claude-resets.com': readCatalog, 'codex-resets.com': readCodex, 'tokenresets.com': readTokenResets,
-  'gemini-resets.com': (raw) => readTracker('gemini-resets.com', raw), 'grok.si-resets.com': (raw) => readTracker('grok.si-resets.com', raw), 'musecode-resets.com': (raw) => readTracker('musecode-resets.com', raw),
-};
+const read = (id: SourceId, raw: unknown[]): Reset[] => (id === 'claude-resets.com' ? readCatalog(raw[0]) : id === 'tokenresets.com' ? readTokenResets(raw[0]) : readWithAhead(id, raw[0], raw[1]));
 
 export interface SourceState {
   name: SourceId;
@@ -84,7 +81,7 @@ export class Feed {
         if (!r.ok) throw new Error(`답이 ${r.status}`);
         return JSON.parse(await body(r)) as unknown;
       }));
-      const resets = READ[id](...raw);
+      const resets = read(id, raw);
       // 늘 소식이 있던 곳이 갑자기 비면 고장으로 보고, 있던 것을 지킵니다.
       if (!resets.length && this.#kept.get(id)?.resets.length) throw new Error('소식이 하나도 없음');
       this.#kept.set(id, { resets, at: now });

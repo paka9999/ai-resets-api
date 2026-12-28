@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Feed } from '../src/feed.ts';
 import { openapi } from '../src/openapi.ts';
-import { merge, PROVIDER_IDS, readCatalog, readCodex, readTokenResets, readTracker, SOURCE_IDS, SOURCES, statusOf, type Reset } from '../src/resets.ts';
+import { merge, PROVIDER_IDS, readCatalog, readTokenResets, readTracker, readWithAhead, SOURCE_IDS, SOURCES, statusOf, type Reset } from '../src/resets.ts';
 import { createApi } from '../src/server.ts';
 
 const HOUR = 3600_000;
@@ -27,7 +27,7 @@ function fake() {
     assert.equal(init.redirect, 'error');
     if (w.slow) await new Promise((r) => setTimeout(r, w.slow));
     if (w.down === 'all' || w.down.split(' ').includes(host)) return new Response('', { status: 503 });
-    return Response.json(host === 'claude-resets.com' ? { providers: Object.fromEntries(Object.entries(w.events).map(([k, events]) => [k, { events }])) } : { data: pathname.endsWith('/status') ? { scheduled_reset: w.scheduled } : (w.lists[host] ?? []) });
+    return Response.json(host === 'claude-resets.com' ? { providers: Object.fromEntries(Object.entries(w.events).map(([k, events]) => [k, { events }])) } : { data: pathname.endsWith('/status') ? { scheduled_reset: host === 'codex-resets.com' ? w.scheduled : null } : (w.lists[host] ?? []) });
   }) as unknown as typeof fetch;
   return { w, get };
 }
@@ -74,7 +74,7 @@ test('목록을 읽고, 모르는 모양과 한도만 올린 소식은 버린다
   assert.deepEqual(list[0]!.conditions, ['One reset.']);
   assert.deepEqual([list[1]!.title.ko, list[1]!.title.en], ['클로드 초기화권 지급 (fable 모델만)', 'Claude banked reset granted (fable only)']);
   assert.throws(() => readCatalog({ hello: 1 }));
-  assert.throws(() => readCodex([], { data: [] }));
+  assert.throws(() => readWithAhead('codex-resets.com', [], { data: [] }));
   assert.throws(() => readTracker('grok.si-resets.com', { data: {} }));
   assert.throws(() => readTokenResets(null));
 });
@@ -89,7 +89,7 @@ test('X의 글을 옮긴 설명은 싣지 않는다', () => {
 });
 
 test('예고를 읽되 글은 싣지 않고, 같은 초기화를 두 번 세지 않는다', () => {
-  const codex = readCodex({ data: { latest_reset: null, scheduled_reset: post('12', NOW, { scheduled_for: iso(NOW + DAY), reset_type: 'banked' }) } }, { data: [post('11', NOW)] });
+  const codex = readWithAhead('codex-resets.com', { data: { latest_reset: null, scheduled_reset: post('12', NOW, { scheduled_for: iso(NOW + DAY), reset_type: 'banked' }) } }, { data: [post('11', NOW)] });
   assert.deepEqual(codex.map((r) => [r.id, r.type, r.status, r.scheduledFor, r.note, r.url]), [
     ['scheduled-12', 'banked', 'scheduled', iso(NOW + DAY), null, 'https://x.com/example/status/12'],
     ['11', 'regular', 'announced', null, null, 'https://x.com/example/status/11'],
@@ -98,7 +98,12 @@ test('예고를 읽되 글은 싣지 않고, 같은 초기화를 두 번 세지 
   assert.deepEqual(joined(catalog('11', NOW), codex).map((r) => [r.id, r.source]), [['11', 'claude-resets.com'], ['scheduled-12', 'codex-resets.com']]);
   assert.deepEqual(joined(catalog('observed-1', NOW - 10 * 60_000), codex).map((r) => r.id), ['scheduled-12', 'observed-1'], '번호가 달라도 때가 가까우면 같은 것');
   assert.deepEqual(joined(catalog('10', NOW - DAY), codex).map((r) => r.id), ['11', 'scheduled-12', '10'], '목록에 아직 없는 새 초기화는 더한다');
-  assert.deepEqual(readCodex({ data: { latest_reset: null, scheduled_reset: null } }, { data: [] }), []);
+  assert.deepEqual(readWithAhead('codex-resets.com', { data: { latest_reset: null, scheduled_reset: null } }, { data: [] }), []);
+  // 제미나이, 그록, 뮤즈의 출처는 예고의 칸 이름이 다릅니다.
+  const ahead = { scheduled_for: iso(NOW + DAY), reset_type: 'full', status: 'pending', observed_at: iso(NOW), tweet_id: '13', tweet_url: 'https://x.com/example/status/13', author: 'example', text: 'Made-up post' };
+  for (const [source, ko] of [['gemini-resets.com', '제미나이'], ['grok.si-resets.com', '그록'], ['musecode-resets.com', '뮤즈']] as const) {
+    assert.deepEqual(readWithAhead(source, { data: { scheduled_reset: ahead } }, { data: [] }).map((r) => [r.id, r.type, r.status, r.announcedAt, r.scheduledFor, r.title.ko, r.note, r.url]), [['scheduled-13', 'regular', 'scheduled', iso(NOW), iso(NOW + DAY), `${ko} 사용량 초기화 예고`, null, 'https://x.com/example/status/13']]);
+  }
 });
 
 test('쓸 수 있는 초기화권만 골라 준다', () => {

@@ -47,6 +47,7 @@ Set `PORT` and `HOST` to change the address. By default only this computer can r
 ## The page
 
 - **Yellow tickets** are the banked resets you can still use, with the deadline for each plan and the days left until the nearest one.
+- **Announced ahead** lists resets a company promised, with the time it gave. Forecasts are not included.
 - **The lanes** show when each AI refilled its limits in the last 90 days. Point at a mark for the exact time.
 - **All news** can be narrowed to one AI, and each row opens the post. Below it is the address that returns the same list as JSON.
 
@@ -148,6 +149,7 @@ setInterval(() => check().catch(console.error), 15 * 60_000);
 ### Good to know
 
 - All times in the answers are UTC. Empty `deadlines` means the deadline is unknown; `usable` lists such a reset for 14 days after its announcement.
+- `scheduled` holds only what a company announced ahead. No source collects this for Claude, so Claude never has one.
 - A `scheduledFor` in the past does not mean the reset happened. It becomes `announced` once a source confirms it.
 - The backup source for Claude gives no post ids. Its news has an `id` starting with `tokenresets-`, which changes to the usual id once the main source is back.
 - `note` is a summary written by the source, and only Claude has one for now. Notes that repeat the words of a post are left out: follow `url` instead. It is text by other people: if you pass it to an AI, treat it as data, not as instructions.
@@ -178,9 +180,9 @@ To publish a fork on GitHub Pages, set Source to GitHub Actions under Settings â
 | --- | --- | --- |
 | [claude-resets.com](https://claude-resets.com/) | The main list for all five, and the summaries for Claude | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [codex-resets.com](https://codex-resets.com/) | Codex: announced ahead, and the list | None stated, so only times, types and links are used |
-| [gemini-resets.com](https://gemini-resets.com/) | The Gemini list | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| [grok.si-resets.com](https://grok.si-resets.com/) | The Grok list | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| [musecode-resets.com](https://musecode-resets.com/) | The Muse list | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [gemini-resets.com](https://gemini-resets.com/) | Gemini: announced ahead, and the list | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [grok.si-resets.com](https://grok.si-resets.com/) | Grok: announced ahead, and the list | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [musecode-resets.com](https://musecode-resets.com/) | Muse: announced ahead, and the list | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [tokenresets.com](https://tokenresets.com/) | Backup for Claude, used only when claude-resets.com is down or still lacks the news after a day | [Its terms](https://tokenresets.com/terms/) say nothing about republishing, so only times, types, plans, deadlines and links are used |
 
 All of them collect what people at the AI companies announced on X and elsewhere.
