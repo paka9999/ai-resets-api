@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import { Feed } from '../src/feed.ts';
@@ -38,7 +39,7 @@ async function start(t: TestContext, patience?: number) {
     const s = await r.text();
     return { code: r.status, headers: r.headers, body: s ? JSON.parse(s) : null };
   };
-  return { w, clock, ask };
+  return { w, clock, ask, base };
 }
 
 test('목록을 읽고, 모르는 모양과 한도만 올린 소식은 버린다', () => {
@@ -184,4 +185,24 @@ test('설명서(openapi.json)에 적힌 모양 그대로 답한다', async (t) =
   const spec = (await ask('/openapi.json')).body;
   for (const path of ['/v1/status', '/v1/resets']) assert.deepEqual(wrong((await ask(path)).body, spec.paths[path].get.responses[200].content['application/json'].schema, path), []);
   assert.deepEqual(wrong((await ask('/v1/resets?limit=x')).body, { $ref: '#/components/schemas/Error' }, '오류'), []);
+});
+
+test('첫 주소는 브라우저에는 화면을, 프로그램에는 갈 수 있는 주소를 준다', async (t) => {
+  const { w, ask, base } = await start(t);
+  assert.deepEqual((await ask('/')).body.endpoints, ['/v1/status', '/v1/resets', '/openapi.json', '/health']);
+  const page = await fetch(base, { headers: { accept: 'text/html,*/*;q=0.8' } });
+  assert.deepEqual([page.status, page.headers.get('content-type'), page.headers.get('vary')], [200, 'text/html; charset=utf-8', 'Accept']);
+  assert.match(page.headers.get('content-security-policy')!, /^default-src 'none'; script-src 'self';/);
+  const html = await page.text();
+  for (const [, file] of html.matchAll(/(?:src|href)="([\w.]+)"/g)) assert.equal((await fetch(`${base}/${file}`)).status, 200, file);
+  assert.deepEqual(w.asked, [], '화면만 열어서는 출처에 묻지 않는다');
+});
+
+test('화면의 두 말에 빠진 글이 없고, 쓰는 자리가 모두 있다', () => {
+  const [html, js] = ['index.html', 'app.js'].map((f) => readFileSync(new URL(`../web/${f}`, import.meta.url), 'utf8')) as [string, string];
+  const text = new Function('SPAN', `return ${js.match(/const TEXT = (\{[\s\S]*?\n\});/)![1]}`)(90) as { ko: object; en: object };
+  assert.deepEqual(Object.keys(text.ko).sort(), Object.keys(text.en).sort());
+  for (const [, key] of js.matchAll(/\bt\(\)\.(\w+)/g)) assert.ok(key! in text.ko, key);
+  for (const [, id] of js.matchAll(/\$\('([\w-]+)'\)/g)) assert.ok(html.includes(`id="${id}"`), id);
+  assert.ok(!js.includes('innerHTML'), '남이 쓴 글을 HTML로 넣지 않는다');
 });

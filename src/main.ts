@@ -8,5 +8,5 @@ server.on('error', (e: NodeJS.ErrnoException) => {
   console.error(e.code === 'EADDRINUSE' ? `${port}번은 다른 프로그램이 쓰고 있습니다. PORT를 바꿔 주세요.` : e.message);
   process.exit(1);
 });
-server.listen(port, host, () => console.log(`켜졌습니다: http://${host}:${port}/v1/status`));
+server.listen(port, host, () => console.log(`켜졌습니다 (running): http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}`));
 for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => server.close(() => process.exit(0)));

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>AI 초기화 소식</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 7h28v6a3 3 0 0 0 0 6v6H2v-6a3 3 0 0 0 0-6z' fill='%23FFCF33' stroke='%2314234B' stroke-width='2'/%3E%3Cpath d='M21 9v14' stroke='%2314234B' stroke-width='2' stroke-dasharray='2 3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <strong id="name">AI 초기화 소식</strong>
+  <nav><a id="spec" href="openapi.json">API 설명서</a><button id="lang" type="button">English</button></nav>
+</header>
+<main id="main" aria-busy="true">
+  <section id="now">
+    <h1 id="answer">소식을 가져오는 중이에요</h1>
+    <p id="what"></p>
+    <div id="notices"></div>
+    <div id="tickets"></div>
+  </section>
+  <section id="days" hidden>
+    <div class="bar"><h2 id="days-title"></h2><p id="legend"></p></div>
+    <div id="lanes"></div>
+  </section>
+  <section id="news" hidden>
+    <div class="bar"><h2 id="news-title"></h2><div id="filters" role="group"></div></div>
+    <ol id="list"></ol>
+    <button id="more" type="button" hidden></button>
+    <div id="api">
+      <span id="api-label"></span>
+      <code id="address"></code>
+      <span><button id="copy" type="button"></button><a id="open"></a></span>
+    </div>
+  </section>
+</main>
+<footer id="credit"></footer>
+<div id="tip" hidden></div>
+</body>
+</html>

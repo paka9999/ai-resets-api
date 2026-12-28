@@ -1,0 +1,129 @@
+:root {
+  color-scheme: light dark;
+  --ground: #f3f6fc; --ink: #14234b; --soft: #52618c; --line: #d3dbed; --track: #e2e9f7; --blue: #2d5bff;
+  --ticket: #ffcf33; --ticket-ink: #14234b; --ticket-soft: #5c4d12;
+  --banked: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 26'%3E%3Cpath d='M2 1h10a1 1 0 0 1 1 1v7.500a3.500 3.500 0 0 0 0 7V24a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1v-7.500a3.500 3.500 0 0 0 0-7V2a1 1 0 0 1 1-1z' fill='%23FFCF33' stroke='%2314234B' stroke-width='1.5'/%3E%3C/svg%3E");
+  font: 16px/1.55 "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ground: #0f1a38; --ink: #eef2ff; --soft: #a6b3d8; --line: #2b3965; --track: #1a274e; --blue: #7f9dff;
+    --banked: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 26'%3E%3Cpath d='M2 1h10a1 1 0 0 1 1 1v7.500a3.500 3.500 0 0 0 0 7V24a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1v-7.500a3.500 3.500 0 0 0 0-7V2a1 1 0 0 1 1-1z' fill='%23FFCF33' stroke='%231A274E' stroke-width='1.5'/%3E%3C/svg%3E"); }
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--ground); color: var(--ink); }
+header, main, footer { width: min(1080px, 100% - 40px); margin-inline: auto; }
+a { color: inherit; text-underline-offset: 3px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 4px; }
+h1 { font-size: clamp(28px, 4.6vw, 46px); line-height: 1.22; font-weight: 800; letter-spacing: -0.025em; text-wrap: balance; }
+h2 { font-size: 22px; line-height: 1.3; font-weight: 800; letter-spacing: -0.015em; }
+
+header { display: flex; justify-content: space-between; align-items: center; padding-block: 24px; font-size: 15px; }
+header strong { font-weight: 700; }
+nav { display: flex; gap: 20px; color: var(--soft); }
+nav > * { padding-block: 6px; text-decoration: none; }
+nav > :hover { color: var(--ink); text-decoration: underline; }
+
+section { margin-top: 72px; }
+#now { margin-top: 32px; }
+#what { margin-top: 12px; max-width: 46em; color: var(--soft); text-wrap: balance; }
+#retry { margin-top: 20px; padding: 10px 18px; border-radius: 8px; background: var(--blue); color: var(--ground); font-weight: 700; }
+.bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 24px; }
+
+/* 예고 */
+.notice { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 28px; padding-left: 16px; border-left: 4px solid var(--blue); }
+.notice span { color: var(--soft); }
+
+/* 초기화권. 오른쪽을 뜯어내는 표처럼 생겼습니다. */
+.ticket { display: grid; grid-template-columns: 1fr 220px; margin-top: 28px; background: var(--ticket); color: var(--ticket-ink); border-radius: 10px; }
+.ticket > div { padding: 28px 32px; }
+.ticket h2 { font-size: 26px; }
+.ticket h2 + p { margin-top: 2px; }
+.stub { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 20px; background: linear-gradient(var(--ticket-ink) 50%, #0000 0) 0 0 / 2px 12px repeat-y content-box; }
+.ticket > .stub { padding: 20px 0; }
+.stub::before, .stub::after { content: ""; position: absolute; left: -12px; width: 26px; height: 26px; border-radius: 50%; background: var(--ground); }
+.stub::before { top: -13px; }
+.stub::after { bottom: -13px; }
+.stub > * { padding-inline: 32px 24px; }
+.stub b { display: block; font-size: 54px; line-height: 1.05; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.stub a { font-weight: 700; }
+.ticket ul { list-style: none; padding: 0; margin-top: 22px; display: grid; gap: 14px; }
+.ticket li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 24px; }
+.ticket li b { font-weight: 700; }
+.ticket li time { font-variant-numeric: tabular-nums; text-align: right; }
+.ticket li small { grid-column: 1 / -1; font-size: 14px; color: var(--ticket-soft); }
+.ticket li.past { color: var(--ticket-soft); }
+.ticket li.past b { font-weight: 400; }
+
+/* 날짜 줄 */
+#legend { display: flex; gap: 20px; font-size: 14px; color: var(--soft); }
+#legend span { display: inline-flex; align-items: center; gap: 8px; }
+#lanes { margin-top: 20px; }
+.lane { display: grid; grid-template-columns: 210px minmax(0, 1fr) 56px; align-items: center; gap: 0 24px; padding-block: 12px; }
+.lane h3 { font-size: 18px; line-height: 1.3; font-weight: 700; }
+.lane p { font-size: 14px; color: var(--soft); }
+.lane > b { text-align: right; font-variant-numeric: tabular-nums; }
+.track { position: relative; height: 44px; border-radius: 6px; background: var(--track); }
+.track .marks { position: absolute; inset: 0 8px; animation: fill .8s cubic-bezier(.23, 1, .32, 1); }
+.track i.month { position: absolute; inset-block: 0; width: 1px; background: var(--ground); }
+.mark { display: block; width: 5px; height: 26px; border-radius: 2px; background: var(--blue); }
+.mark.banked { width: 14px; border-radius: 0; background: var(--banked) center / contain no-repeat; }
+.marks .mark { position: absolute; top: 9px; transform: translateX(-50%); }
+.marks .mark.near { transform: translateX(-50%) scaleY(1.35); }
+.months { padding-block: 0; font-size: 13px; color: var(--soft); }
+.months div { grid-column: 2; position: relative; height: 20px; margin-inline: 8px; }
+.months span { position: absolute; white-space: nowrap; }
+.months span:last-child { right: 0; }
+#tip { position: absolute; z-index: 1; padding: 6px 10px; border-radius: 6px; background: var(--ink); color: var(--ground); font-size: 13px; white-space: nowrap; pointer-events: none; transform: translate(-50%, calc(-100% - 8px)); }
+@keyframes fill { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* 소식 목록 */
+#filters { display: flex; flex-wrap: wrap; gap: 4px; margin-right: -12px; }
+#filters button { padding: 6px 12px; border-radius: 8px; color: var(--soft); }
+#filters button:hover { color: var(--ink); }
+#filters button[aria-pressed="true"] { background: var(--ink); color: var(--ground); font-weight: 700; }
+#list { list-style: none; padding: 0; margin-top: 16px; border-top: 1px solid var(--line); }
+#list li { border-bottom: 1px solid var(--line); }
+#list a, #list div { display: grid; grid-template-columns: 14px 150px minmax(0, 1fr) fit-content(45%); align-items: center; gap: 0 20px; padding-block: 13px; text-decoration: none; }
+#list .mark { height: 22px; justify-self: center; }
+#list time, #list small { font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; }
+#list small { text-align: right; }
+#list b { font-weight: 600; }
+#list a:hover b { text-decoration: underline; }
+#more { margin-top: 16px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; padding-block: 6px; }
+#api { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 20px; margin-top: 28px; padding: 16px 20px; border-radius: 10px; background: var(--track); }
+#api-label { grid-column: 1 / -1; font-size: 14px; color: var(--soft); }
+#api code { font: 15px/1.5 "Cascadia Code", "SF Mono", Consolas, monospace; }
+#api > span:last-child { display: flex; gap: 18px; font-weight: 700; }
+
+footer { margin-block: 72px 48px; font-size: 14px; color: var(--soft); }
+footer p + p { margin-top: 6px; }
+
+@media (max-width: 720px) {
+  section { margin-top: 56px; }
+  #now { margin-top: 16px; }
+  .ticket { display: block; }
+  .ticket > div { padding: 22px 20px; }
+  .ticket > .stub { flex-direction: row; align-items: end; padding: 20px; background: linear-gradient(90deg, var(--ticket-ink) 50%, #0000 0) 0 0 / 12px 2px repeat-x border-box; }
+  .stub::before { left: -13px; }
+  .stub::after { inset: -13px -13px auto auto; }
+  .stub > * { padding: 0; }
+  .stub b { font-size: 42px; }
+  .ticket li { grid-template-columns: 1fr; }
+  .ticket li time { text-align: left; }
+  .lane { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+  .lane > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+  .lane > b { grid-area: 1 / 2; }
+  .lane .track, .lane.months > div { display: block; grid-column: 1 / -1; }
+  #filters { gap: 0; margin-left: -9px; }
+  #filters button { padding-inline: 9px; font-size: 15px; }
+  #list a, #list div { grid-template-columns: 14px minmax(0, 1fr) auto; gap: 0 12px; }
+  #list b { grid-area: 1 / 2; }
+  #list time { grid-area: 1 / 3; font-size: 14px; }
+  #list small { grid-area: 2 / 2 / 3 / 4; text-align: left; font-size: 14px; }
+  #list small:empty { display: none; }
+  #api { grid-template-columns: 1fr; gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .track .marks { animation: none; } }

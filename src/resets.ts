@@ -35,7 +35,7 @@ export interface Reset {
   deadlines: Deadline[];
   conditions: string[];
   title: { ko: string; en: string };
-  /** 출처가 정리한 요약 (영어) */
+  /** 출처가 확인한 소식의 설명 (영어). 알린 글을 그대로 옮긴 것도 있음 */
   note: string | null;
   /** 알린 글 */
   url: string | null;

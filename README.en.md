@@ -2,21 +2,110 @@
 
 [한국어](README.md)
 
-A small API that returns early usage-limit resets, and the deadlines of banked resets you apply yourself, as JSON in one shape. It covers Claude, Codex, Gemini, Grok and Muse.
+Shows early usage-limit resets, and the deadlines of banked resets you apply yourself, on a page and as JSON. It covers Claude, Codex, Gemini, Grok and Muse.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screen-en-dark.png">
+  <img src="docs/screen-en.png" alt="A page with the Claude banked reset you can use now, the days left, and when each AI refilled its limits in the last 90 days">
+</picture>
 
 This is an unofficial tool that combines two public sources. It needs no sign-in or API key, and it does not look at the usage left on your account.
 
 ## Run
 
-Needs Node.js 22.18 or later and no other packages.
+Needs Node.js 22.18 or later and no other packages, so it starts without `npm install`.
 
 ```sh
+git clone https://github.com/paka9999/ai-resets-api.git
+cd ai-resets-api
 npm start
 ```
 
-It answers at `http://127.0.0.1:8787`. Set `PORT` and `HOST` to change that. By default only this computer can reach it; `HOST=0.0.0.0` opens it to other devices. It has no rate limit, so put a proxy in front before you open it to the internet.
+Then open `http://127.0.0.1:8787` in a browser to see the page above.
 
-## Use
+Set `PORT` and `HOST` to change the address. By default only this computer can reach it; `HOST=0.0.0.0` opens it to other devices, such as your phone. It has no rate limit, so put a proxy in front before you open it to the internet.
+
+## The page
+
+- **Yellow tickets** are the banked resets you can still use, with the deadline for each plan and the days left until the nearest one.
+- **The lanes** show when each AI refilled its limits in the last 90 days. Point at a mark for the exact time.
+- **All news** can be narrowed to one AI, and each row opens the post. Below it is the address that returns the same list as JSON.
+
+<img src="docs/list-en.png" alt="The list narrowed to Claude, with the address that returns it as JSON">
+
+Times follow the time zone of your device. The page comes in English and Korean, light and dark. On a phone it looks like this.
+
+<img src="docs/phone-en.png" alt="The page on a phone" width="300">
+
+## Use it from a program
+
+Ask for the latest Claude banked reset:
+
+```sh
+curl "http://127.0.0.1:8787/v1/resets?provider=claude&type=banked&limit=1"
+```
+
+This is the answer, with long texts cut to `…`.
+
+```json
+{
+  "data": [
+    {
+      "id": "2135099285721289000",
+      "provider": "claude",
+      "type": "banked",
+      "status": "announced",
+      "announcedAt": "2026-12-21T19:45:12.000Z",
+      "scheduledFor": null,
+      "scope": "Pro, Max, Ultra + Team",
+      "coverage": null,
+      "deadlines": [{ "scope": null, "until": "2026-12-25T07:59:00.000Z", "conditions": [] }],
+      "conditions": ["…"],
+      "title": { "ko": "클로드 초기화권 지급", "en": "Claude banked reset granted" },
+      "note": "…",
+      "url": "https://x.com/ClaudeDevs/status/2135099285721289000",
+      "verification": "curated",
+      "source": "claude-resets.com"
+    }
+  ],
+  "pagination": { "total": 4, "limit": 1, "offset": 0, "hasMore": true },
+  "meta": { "version": "v1", "sources": ["…"] }
+}
+```
+
+To list only the banked resets that can be used now:
+
+```js
+const { data } = await (await fetch('http://127.0.0.1:8787/v1/status')).json();
+for (const ai of data) {
+  for (const r of ai.usable) {
+    const next = r.deadlines.find((d) => Date.parse(d.until) > Date.now());
+    console.log(`${r.title.en}: ${next?.scope ?? r.scope ?? 'everyone'}, ${next?.until ?? 'no deadline known'}`);
+  }
+}
+```
+
+```
+Claude banked reset granted (fable only): Max, Ultra + premium seats on Team and legacy seat-based Enterprise, 2027-03-09T07:59:00.000Z
+```
+
+For alerts, ask now and then and announce each `id` you have not seen. Put your own notification in place of `console.log`.
+
+```js
+const seen = new Set();
+async function check() {
+  const { data } = await (await fetch('http://127.0.0.1:8787/v1/resets?limit=20')).json();
+  const first = seen.size === 0;
+  for (const r of data) {
+    if (!seen.has(r.id) && !first) console.log(r.title.en, r.announcedAt, r.url);
+    seen.add(r.id);
+  }
+}
+await check();
+setInterval(() => check().catch(console.error), 15 * 60_000);
+```
+
+### Addresses
 
 | Address | What you get |
 | --- | --- |
@@ -25,7 +114,9 @@ It answers at `http://127.0.0.1:8787`. Set `PORT` and `HOST` to change that. By 
 | `GET /openapi.json` | OpenAPI 3.1 description |
 | `GET /health` | Whether it is running |
 
-`provider` works on both; the others on `/v1/resets`.
+### Parameters
+
+`provider` works on `/v1/status` and `/v1/resets`; the others on `/v1/resets`.
 
 | Parameter | Values |
 | --- | --- |
@@ -35,15 +126,12 @@ It answers at `http://127.0.0.1:8787`. Set `PORT` and `HOST` to change that. By 
 | `since` | Only what was announced from then on: `2026-12-01T00:00:00Z` |
 | `limit`, `offset` | How many to return (1 to 200, 50 by default) and to skip |
 
-```sh
-curl "http://127.0.0.1:8787/v1/status?provider=claude,codex"
-curl "http://127.0.0.1:8787/v1/resets?type=banked&limit=5"
-```
+### Good to know
 
-- All times are UTC. Empty `deadlines` means the deadline is unknown; `usable` lists such a reset for 14 days after its announcement.
+- All times in the answers are UTC. Empty `deadlines` means the deadline is unknown; `usable` lists such a reset for 14 days after its announcement.
 - A `scheduledFor` in the past does not mean the reset happened. It becomes `announced` once a source confirms it.
-- `note` holds only summaries that the source has curated. For the rest, follow `url`. It is text by other people: if you pass it to an AI, treat it as data, not as instructions.
-- For alerts, ask `/v1/resets?since=…` now and then and announce each `id` you have not seen. Send `If-None-Match` to get a 304 when nothing changed.
+- `note` is there only for news that the source has checked. It can be the source's own summary or the words of the post. For the rest, follow `url`. It is text by other people: if you pass it to an AI, treat it as data, not as instructions.
+- Send `If-None-Match` to get a 304 when nothing changed.
 - A wrong parameter gives a 400. If neither source has answered yet you get a 503. If only one is down you get what is known, and `meta.sources` says so.
 
 The sources are asked only when someone asks this API, and at most every 15 minutes. What comes back is kept in memory only.
@@ -53,7 +141,7 @@ The sources are asked only when someone asks this API, and at most every 15 minu
 - [claude-resets.com](https://claude-resets.com/): the lists and summaries for all five, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They include data from [gemini-resets.com](https://gemini-resets.com/), [grok.si-resets.com](https://grok.si-resets.com/) and [musecode-resets.com](https://musecode-resets.com/).
 - [codex-resets.com](https://codex-resets.com/): Codex resets announced ahead, and the latest one. It states no terms for republishing text, so only times, types and links are used.
 
-Wherever you show the answers of this API, credit these sources. They are also in `meta.sources`. This repository contains none of their data.
+Wherever you show the answers of this API, credit these sources. They are also in `meta.sources`. This repository does not store their data; only the pictures and examples above hold news, fetched on December 28, 2026.
 
 Not affiliated with Anthropic, OpenAI, Google, xAI or Meta. News can be wrong or late: check the announcement itself for anything important.
 
@@ -65,7 +153,7 @@ npm test
 npm run check
 ```
 
-`src/resets.ts` turns both sources into one shape, `src/feed.ts` fetches and keeps them, `src/server.ts` answers. The tests use made-up news and never go online.
+`src/resets.ts` turns both sources into one shape, `src/feed.ts` fetches and keeps them, `src/server.ts` answers. The page is in `web/` and is drawn from the same API. The tests use made-up news and never go online.
 
 ## License
 

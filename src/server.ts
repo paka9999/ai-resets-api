@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import { Feed, type Snapshot } from './feed.ts';
 import { openapi } from './openapi.ts';
@@ -46,6 +47,11 @@ function reader(q: URLSearchParams, known: string[]) {
   };
 }
 
+/** 브라우저로 열었을 때 보여 주는 화면. API와 같은 답을 받아서 그립니다. */
+const FILES: Record<string, { body: Buffer; type: string }> = Object.fromEntries(([['/', 'index.html', 'text/html'], ['/app.js', 'app.js', 'text/javascript'], ['/style.css', 'style.css', 'text/css']] as const)
+  .map(([path, name, type]) => [path, { body: readFileSync(new URL(`../web/${name}`, import.meta.url)), type: `${type}; charset=utf-8` }]));
+const POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
 type Answer = { data: unknown } & Record<string, unknown>;
 const ROUTES: Record<string, (q: URLSearchParams, s: Snapshot, now: number) => Answer> = {
   '/v1/status': (q, s, now) => ({ data: statusOf(s.resets, reader(q, ['provider']).providers(), now) }),
@@ -74,7 +80,10 @@ export function createApi({ feed = new Feed(), clock = Date.now }: { feed?: Feed
       const url = new URL(raw);
       if (url.pathname === '/health') return send(200, { ok: true });
       if (url.pathname === '/openapi.json') return send(200, openapi, { 'cache-control': 'public, max-age=3600' });
-      if (url.pathname === '/') return send(200, { name: 'ai-resets-api', endpoints: [...Object.keys(ROUTES), '/openapi.json', '/health'] });
+      const file = Object.hasOwn(FILES, url.pathname) ? FILES[url.pathname] : undefined;
+      // 첫 주소는 브라우저에는 화면을, 프로그램에는 갈 수 있는 주소를 줍니다.
+      if (url.pathname === '/' && !req.headers.accept?.includes('text/html')) return send(200, { name: 'ai-resets-api', endpoints: [...Object.keys(ROUTES), '/openapi.json', '/health'] }, { vary: 'Accept' });
+      if (file) return void res.writeHead(200, { 'content-type': file.type, 'content-length': file.body.length, 'cache-control': 'no-cache', vary: 'Accept', 'content-security-policy': POLICY, 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' }).end(req.method === 'HEAD' ? undefined : file.body);
       const route = Object.hasOwn(ROUTES, url.pathname) ? ROUTES[url.pathname] : undefined;
       if (!route) return fail(404, { code: 'not_found', message: `Try ${Object.keys(ROUTES).join(' or ')}.` });
       try {
