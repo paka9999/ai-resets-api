@@ -66,3 +66,7 @@ npm run check
 ```
 
 `src/resets.ts` turns both sources into one shape, `src/feed.ts` fetches and keeps them, `src/server.ts` answers. The tests use made-up news and never go online.
+
+## License
+
+The code in this repository is [MIT](LICENSE). The news that the API returns is not covered by it: the terms of the sources above apply.
