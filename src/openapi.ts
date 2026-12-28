@@ -34,7 +34,7 @@ export const openapi = {
       }),
       Deadline: shape({ scope: maybe(text), until: time, conditions: many(text) }),
       Status: shape({ provider, name: both, lastReset: { anyOf: [ref('Reset'), { type: 'null' }] }, scheduled: many(ref('Reset')), usable: many(ref('Reset')) }),
-      Meta: shape({ version: text, sources: many(shape({ name: { type: 'string', enum: SOURCE_IDS }, url: text, license: maybe(text), covers: many(provider), ok: { type: 'boolean' }, updatedAt: maybe(time) })) }),
+      Meta: shape({ version: text, sources: many(shape({ name: { type: 'string', enum: SOURCE_IDS }, url: text, license: maybe(text), covers: many(provider), gives: many({ type: 'string', enum: ['announced', 'scheduled'] }), ok: { type: 'boolean' }, updatedAt: maybe(time) })) }),
       Error: shape({ error: { type: 'object', required: ['code', 'message'], properties: { code: text, message: text, parameter: text } } }),
     },
   },

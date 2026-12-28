@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Feed } from '../src/feed.ts';
 import { openapi } from '../src/openapi.ts';
-import { merge, PROVIDER_IDS, readCatalog, readTokenResets, readTracker, readWithAhead, SOURCE_IDS, SOURCES, statusOf, type Reset } from '../src/resets.ts';
+import { merge, PROVIDER_IDS, readCatalog, readClaudeAhead, readTokenResets, readTracker, readWithAhead, SOURCE_IDS, SOURCES, statusOf, type Reset } from '../src/resets.ts';
 import { createApi } from '../src/server.ts';
 
 const HOUR = 3600_000;
@@ -20,14 +20,14 @@ const spare = (id: string, at: number, over: object = {}) => ({ id, slug: `made-
 const post = (id: string, at: number, over: object = {}) => ({ id, reset_type: 'regular', announced_at: iso(at), text: 'Made-up post', source: { type: 'x_post', url: `https://x.com/example/status/${id}` }, ...over });
 
 function fake() {
-  const w = { events: {} as Record<string, unknown[]>, lists: {} as Record<string, unknown[]>, scheduled: null as object | null, down: '', slow: 0, asked: [] as string[] };
+  const w = { events: {} as Record<string, unknown[]>, lists: {} as Record<string, unknown[]>, scheduled: null as object | null, claude: null as object | null, down: '', slow: 0, asked: [] as string[] };
   const get = (async (url: string, init: RequestInit) => {
     const { host, pathname } = new URL(url);
     w.asked.push(host);
     assert.equal(init.redirect, 'error');
     if (w.slow) await new Promise((r) => setTimeout(r, w.slow));
     if (w.down === 'all' || w.down.split(' ').includes(host)) return new Response('', { status: 503 });
-    return Response.json(host === 'claude-resets.com' ? { providers: Object.fromEntries(Object.entries(w.events).map(([k, events]) => [k, { events }])) } : { data: pathname.endsWith('/status') ? { scheduled_reset: host === 'codex-resets.com' ? w.scheduled : null } : (w.lists[host] ?? []) });
+    return Response.json(host === 'claude-resets.com' ? { providers: Object.fromEntries(Object.entries(w.events).map(([k, events]) => [k, { events }])) } : { data: pathname.endsWith('/status') ? { scheduled_reset: host === 'codex-resets.com' ? w.scheduled : null, announced_reset: w.claude } : (w.lists[host] ?? []) });
   }) as unknown as typeof fetch;
   return { w, get };
 }
@@ -161,7 +161,28 @@ test('한 AI만 다루는 곳과 예비 목록을 읽는다', () => {
 });
 
 test('AI마다 알려 주는 곳이 둘 이상이다', () => {
-  for (const p of PROVIDER_IDS) assert.ok(SOURCE_IDS.filter((id) => SOURCES[id].covers.includes(p)).length >= 2, p);
+  for (const p of PROVIDER_IDS) assert.ok(SOURCE_IDS.filter((id) => SOURCES[id].covers.includes(p) && SOURCES[id].gives.includes('announced')).length >= 2, p);
+  for (const p of PROVIDER_IDS) assert.ok(SOURCE_IDS.some((id) => SOURCES[id].covers.includes(p) && SOURCES[id].gives.includes('scheduled')), `${p}의 예고`);
+});
+
+test('클로드의 예고를 읽고, 해 준 소식이 나오면 뺀다', async (t) => {
+  const promise = (over: object = {}) => ({ id: 'made-up', kind: 'usage_reset', event_status: 'announced', announced_at: iso(NOW), effective_at: null, audience: { plans: ['pro', 'max'] }, sources: [{ role: 'relay', url: 'https://x.com/example/status/8' }, { role: 'original', url: 'https://x.com/example/status/9', excerpt: 'Made-up post' }], url: 'https://clauderesets.com/resets/made-up', ...over });
+  const read = (e: object | null) => readClaudeAhead({ data: { announced_reset: e } }).map((r) => [r.id, r.status, r.scheduledFor, r.scope, r.note, r.url]);
+  assert.deepEqual(read(promise()), [['scheduled-9', 'scheduled', null, 'Pro, Max', null, 'https://x.com/example/status/9']]);
+  assert.deepEqual(read(promise({ effective_at: iso(NOW + DAY), audience: { plans: 'all' }, sources: [] })), [['scheduled-made-up', 'scheduled', iso(NOW + DAY), 'all', null, 'https://clauderesets.com/resets/made-up']]);
+  for (const e of [null, promise({ event_status: 'confirmed' }), promise({ kind: 'incident' }), promise({ announced_at: null, sources: [] })]) assert.deepEqual(read(e), []);
+  assert.throws(() => readClaudeAhead({ data: {} }));
+  const { w, clock, ask } = await start(t);
+  w.events = { claude: [event('1', NOW - DAY)] };
+  w.claude = promise({ effective_at: iso(NOW + 5 * HOUR) });
+  const ids = async (at: number) => { clock.now = at; return (await ask('/v1/resets')).body.data.map((r: Reset) => r.id); };
+  assert.deepEqual(await ids(NOW + HOUR), ['scheduled-9', '1']);
+  w.events.claude!.push(event('2', NOW + 2 * HOUR));
+  assert.deepEqual(await ids(NOW + 3 * HOUR), ['2', 'scheduled-9', '1'], '예고한 때보다 훨씬 앞선 것은 다른 초기화');
+  w.events.claude!.push(event('9', NOW + 5 * HOUR));
+  assert.deepEqual(await ids(NOW + 6 * HOUR), ['9', '2', '1']);
+  w.claude = null;
+  assert.deepEqual([await ids(NOW + 7 * HOUR), (await ask('/v1/status')).body.meta.sources.every((s: { ok: boolean }) => s.ok)], [['9', '2', '1'], true], '예고가 없어진 것은 고장이 아니다');
 });
 
 test('예비 목록은 원래 목록이 멈췄을 때만 나선다', () => {
@@ -231,7 +252,7 @@ test('서버 없이 올려 둘 파일을 만들고, 모두 막혔으면 만들�
   assert.deepEqual([read('v1/resets.json').data.map((r: Reset) => r.id), read('v1/resets.json').pagination], [['1', '2'], { total: 2, limit: 2, offset: 0, hasMore: false }]);
   assert.deepEqual(PROVIDER_IDS.map((p) => read(`v1/resets/${p}.json`).data.length), [1, 0, 0, 1, 0]);
   assert.deepEqual(read('v1/status.json').data.map((s: { usable: unknown[] }) => s.usable.length), [1, 0, 0, 0, 0]);
-  assert.deepEqual(read('v1/status.json').meta.sources.map((s: { ok: boolean }) => s.ok), [true, true, true, true, true, false]);
+  assert.deepEqual(read('v1/status.json').meta.sources.map((s: { ok: boolean }) => s.ok), [true, true, true, true, true, false, true]);
   const html = readFileSync(join(out, 'index.html'), 'utf8');
   assert.match(html, /<html lang="ko" data-files>[\s\S]*Content-Security-Policy" content="default-src 'none'; script-src 'self';/);
   for (const [, name] of html.matchAll(/(?:src|href)="([\w.]+)"/g)) assert.ok(existsSync(join(out, name!)), name);

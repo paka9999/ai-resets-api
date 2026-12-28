@@ -9,7 +9,7 @@ Shows early usage-limit resets, and the deadlines of banked resets you apply you
   <img src="docs/screen-en.png" alt="A page with the Claude banked reset you can use now, the days left, and when each AI refilled its limits in the last 90 days">
 </picture>
 
-This is an unofficial tool that combines six public sources. Every AI has at least two of them, so news keeps coming when one stops. It needs no sign-in or API key, and it does not look at the usage left on your account.
+This is an unofficial tool that combines seven public sources. Every AI has at least two of them, so news keeps coming when one stops. It needs no sign-in or API key, and it does not look at the usage left on your account.
 
 ## Use it right away
 
@@ -149,12 +149,12 @@ setInterval(() => check().catch(console.error), 15 * 60_000);
 ### Good to know
 
 - All times in the answers are UTC. Empty `deadlines` means the deadline is unknown; `usable` lists such a reset for 14 days after its announcement.
-- `scheduled` holds only what a company announced ahead. No source collects this for Claude, so Claude never has one.
+- `scheduled` holds only what a company announced ahead. Many resets come without notice, and so far most of Claude's have. For Claude it comes from a site edited by hand, so it can be late.
 - A `scheduledFor` in the past does not mean the reset happened. It becomes `announced` once a source confirms it.
 - The backup source for Claude gives no post ids. Its news has an `id` starting with `tokenresets-`, which changes to the usual id once the main source is back.
 - `note` is a summary written by the source, and only Claude has one for now. Notes that repeat the words of a post are left out: follow `url` instead. It is text by other people: if you pass it to an AI, treat it as data, not as instructions.
 - Send `If-None-Match` to get a 304 when nothing changed.
-- A wrong parameter gives a 400. If no source has answered yet you get a 503. If only some are down you get what is known, and `meta.sources` says for each one whether it answered (`ok`), when (`updatedAt`) and which AIs it covers (`covers`).
+- A wrong parameter gives a 400. If no source has answered yet you get a 503. If only some are down you get what is known, and `meta.sources` says for each one whether it answered (`ok`), when (`updatedAt`) which AIs it covers (`covers`) and what it tells about them (`gives`).
 
 ### When a source stops
 
@@ -183,6 +183,7 @@ To publish a fork on GitHub Pages, set Source to GitHub Actions under Settings â
 | [gemini-resets.com](https://gemini-resets.com/) | Gemini: announced ahead, and the list | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [grok.si-resets.com](https://grok.si-resets.com/) | Grok: announced ahead, and the list | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [musecode-resets.com](https://musecode-resets.com/) | Muse: announced ahead, and the list | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [clauderesets.com](https://clauderesets.com/) | Claude: announced ahead. A different site from the first one, despite the name | [MIT](https://github.com/silnt-awaken/claude-resets/blob/main/LICENSE) |
 | [tokenresets.com](https://tokenresets.com/) | Backup for Claude, used only when claude-resets.com is down or still lacks the news after a day | [Its terms](https://tokenresets.com/terms/) say nothing about republishing, so only times, types, plans, deadlines and links are used |
 
 All of them collect what people at the AI companies announced on X and elsewhere.

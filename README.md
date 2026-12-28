@@ -9,7 +9,7 @@ AI 회사가 사용량을 정해진 때보다 일찍 채워 준 소식과, 직�
   <img src="docs/screen-ko.png" alt="지금 쓸 수 있는 클로드 초기화권과 남은 날, 최근 90일 동안 AI마다 사용량을 채워 준 날을 보여 주는 화면">
 </picture>
 
-공개된 여섯 곳의 자료를 합쳐서 보여 주는 비공식 도구입니다. AI마다 두 곳 이상에서 받아서, 한 곳이 멈춰도 새 소식이 이어집니다. 로그인이나 API 키가 필요 없고, 내 계정에 남은 사용량은 보지 않습니다.
+공개된 일곱 곳의 자료를 합쳐서 보여 주는 비공식 도구입니다. AI마다 두 곳 이상에서 받아서, 한 곳이 멈춰도 새 소식이 이어집니다. 로그인이나 API 키가 필요 없고, 내 계정에 남은 사용량은 보지 않습니다.
 
 ## 바로 쓰기
 
@@ -153,12 +153,12 @@ setInterval(() => check().catch(console.error), 15 * 60_000);
 ### 알아 둘 것
 
 - 답에 든 때는 모두 UTC입니다. `deadlines`가 비어 있으면 기한을 모르는 것입니다. `/v1/status`의 `usable`에는 이런 초기화권을 알린 뒤 14일까지만 넣습니다.
-- 예고(`scheduled`)는 회사가 미리 알렸을 때만 있습니다. 클로드의 예고는 모아 주는 출처가 없어서 나오지 않습니다.
+- 예고(`scheduled`)는 회사가 미리 알렸을 때만 있습니다. 예고 없이 바로 채워 주는 때도 많고, 클로드는 지금까지 대부분 그랬습니다. 클로드의 예고는 사람이 손으로 싣는 곳에서 받아서 늦을 수 있습니다.
 - `scheduledFor`가 지났다고 초기화된 것은 아닙니다. 출처가 확인하면 `announced`로 바뀝니다.
 - 클로드의 예비 출처는 글의 번호를 주지 않습니다. 그곳에서 온 소식은 `id`가 `tokenresets-`로 시작하고, 원래 출처가 돌아오면 그쪽 번호로 바뀝니다.
 - `note`는 출처가 직접 정리한 요약이고, 지금은 클로드에만 있습니다. X의 글을 그대로 옮긴 설명은 싣지 않으니 `url`에서 보세요. 남이 쓴 글이므로 AI에게 넘길 때는 지시가 아니라 자료로 다루세요.
 - `If-None-Match`를 보내면 바뀐 것이 없을 때 304로 답합니다.
-- 틀린 조건은 400으로, 어느 곳에서도 아직 받지 못했으면 503으로 답합니다. 일부만 막혔으면 가진 것을 주고, `meta.sources`에 곳마다 받았는지(`ok`), 언제 받았는지(`updatedAt`), 어느 AI를 알려 주는지(`covers`) 표시합니다.
+- 틀린 조건은 400으로, 어느 곳에서도 아직 받지 못했으면 503으로 답합니다. 일부만 막혔으면 가진 것을 주고, `meta.sources`에 곳마다 받았는지(`ok`), 언제 받았는지(`updatedAt`), 어느 AI의(`covers`) 무엇을 알려 주는지(`gives`) 표시합니다.
 
 ### 출처가 멈추면
 
@@ -187,6 +187,7 @@ npm run build
 | [gemini-resets.com](https://gemini-resets.com/) | 제미나이의 예고와 목록 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [grok.si-resets.com](https://grok.si-resets.com/) | 그록의 예고와 목록 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [musecode-resets.com](https://musecode-resets.com/) | 뮤즈의 예고와 목록 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [clauderesets.com](https://clauderesets.com/) | 클로드의 예고. 이름이 비슷하지만 맨 위와 다른 곳입니다 | [MIT](https://github.com/silnt-awaken/claude-resets/blob/main/LICENSE) |
 | [tokenresets.com](https://tokenresets.com/) | 클로드의 예비 목록. claude-resets.com이 막혔거나 하루가 지나도 소식이 없을 때만 씁니다 | [이용 조건](https://tokenresets.com/terms/)에 다시 싣는 조건이 없어서 때와 종류, 요금제, 기한, 주소만 씁니다 |
 
 모두 AI 회사 사람들이 X 등에 알린 것을 모은 자료입니다.

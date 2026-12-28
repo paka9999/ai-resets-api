@@ -61,15 +61,19 @@ interface Source {
   license: string | null;
   /** 이곳이 알려 주는 AI. 한 곳이 멈춰도 이어지도록 AI마다 두 곳씩 둡니다. */
   covers: Provider[];
+  /** 해 준 소식을 주는지, 예고를 주는지 */
+  gives: Reset['status'][];
 }
-export type SourceId = 'claude-resets.com' | 'codex-resets.com' | 'gemini-resets.com' | 'grok.si-resets.com' | 'musecode-resets.com' | 'tokenresets.com';
+export type SourceId = 'claude-resets.com' | 'clauderesets.com' | 'codex-resets.com' | 'gemini-resets.com' | 'grok.si-resets.com' | 'musecode-resets.com' | 'tokenresets.com';
 export const SOURCES: Record<SourceId, Source> = {
-  'claude-resets.com': { url: 'https://claude-resets.com/', api: ['https://claude-resets.com/api/resets'], license: 'CC BY 4.0', covers: PROVIDER_IDS },
-  'codex-resets.com': { url: 'https://codex-resets.com/', api: ['https://codex-resets.com/api/v1/status', 'https://codex-resets.com/api/v1/resets?limit=100'], license: null, covers: ['codex'] },
-  'gemini-resets.com': { url: 'https://gemini-resets.com/', api: ['https://gemini-resets.com/api/v1/status', 'https://gemini-resets.com/api/v1/resets?kind=all&limit=200'], license: 'CC BY 4.0', covers: ['gemini'] },
-  'grok.si-resets.com': { url: 'https://grok.si-resets.com/', api: ['https://grok.si-resets.com/api/v1/status', 'https://grok.si-resets.com/api/v1/resets?kind=all&limit=200'], license: 'CC BY 4.0', covers: ['grok'] },
-  'musecode-resets.com': { url: 'https://musecode-resets.com/', api: ['https://musecode-resets.com/api/v1/status', 'https://musecode-resets.com/api/v1/resets?kind=all&limit=200'], license: 'CC BY 4.0', covers: ['muse'] },
-  'tokenresets.com': { url: 'https://tokenresets.com/', api: ['https://tokenresets.com/api/v1/events?provider=anthropic-claude&limit=100'], license: null, covers: ['claude'] },
+  'claude-resets.com': { url: 'https://claude-resets.com/', api: ['https://claude-resets.com/api/resets'], license: 'CC BY 4.0', covers: PROVIDER_IDS, gives: ['announced'] },
+  'codex-resets.com': { url: 'https://codex-resets.com/', api: ['https://codex-resets.com/api/v1/status', 'https://codex-resets.com/api/v1/resets?limit=100'], license: null, covers: ['codex'], gives: ['announced', 'scheduled'] },
+  'gemini-resets.com': { url: 'https://gemini-resets.com/', api: ['https://gemini-resets.com/api/v1/status', 'https://gemini-resets.com/api/v1/resets?kind=all&limit=200'], license: 'CC BY 4.0', covers: ['gemini'], gives: ['announced', 'scheduled'] },
+  'grok.si-resets.com': { url: 'https://grok.si-resets.com/', api: ['https://grok.si-resets.com/api/v1/status', 'https://grok.si-resets.com/api/v1/resets?kind=all&limit=200'], license: 'CC BY 4.0', covers: ['grok'], gives: ['announced', 'scheduled'] },
+  'musecode-resets.com': { url: 'https://musecode-resets.com/', api: ['https://musecode-resets.com/api/v1/status', 'https://musecode-resets.com/api/v1/resets?kind=all&limit=200'], license: 'CC BY 4.0', covers: ['muse'], gives: ['announced', 'scheduled'] },
+  'tokenresets.com': { url: 'https://tokenresets.com/', api: ['https://tokenresets.com/api/v1/events?provider=anthropic-claude&limit=100'], license: null, covers: ['claude'], gives: ['announced'] },
+  // 이름이 비슷하지만 다른 곳입니다. 사람이 손으로 싣는 곳이라 예고만 씁니다.
+  'clauderesets.com': { url: 'https://clauderesets.com/', api: ['https://clauderesets.com/api/v1/status'], license: 'MIT', covers: ['claude'], gives: ['scheduled'] },
 };
 export const SOURCE_IDS = Object.keys(SOURCES) as SourceId[];
 /** 다섯 AI를 모두 정리해 둔 곳. 다른 곳의 것은 여기에 없는 새 소식만 더합니다. */
@@ -168,6 +172,22 @@ export function readWithAhead(source: SourceId, status: unknown, resets: unknown
   ];
 }
 const PLAN: Record<string, string> = { pro: 'Pro', max: 'Max', ultra: 'Ultra', team: 'Team', enterprise: 'Enterprise', 'any-paid': 'Paid plans' };
+const plansOf = (v: unknown) => Object.keys(PLAN).filter((p) => list(v).includes(p)).map((p) => PLAN[p]).join(', ') || null;
+/** 클로드의 예고를 읽습니다. 때를 따로 주지 않을 때가 있어서, 그때는 알린 글에서 보게 합니다. */
+export function readClaudeAhead(raw: unknown): Reset[] {
+  const data = object(object(raw)?.data);
+  if (!data || !('announced_reset' in data)) throw new Error('모르는 모양의 답');
+  const e = object(data.announced_reset);
+  const post = object(list(e?.sources).find((x) => object(x)?.role === 'original'));
+  const url = link(post?.url) ?? link(e?.url);
+  const [id, announcedAt] = [ident(url?.match(/\/status\/(\d+)/)?.[1]) ?? ident(e?.id), time(e?.announced_at) ?? time(post?.posted_at)];
+  if (!e || !id || !announcedAt || e.kind !== 'usage_reset' || e.event_status !== 'announced') return [];
+  const plans = object(e.audience)?.plans;
+  return [{
+    id: `scheduled-${id}`, provider: 'claude', type: 'regular', status: 'scheduled', announcedAt, scheduledFor: time(e.effective_at), scope: plans === 'all' ? 'all' : plans === 'subscribers' ? 'Paid plans' : plansOf(plans), coverage: null,
+    deadlines: [], conditions: [], title: titleOf('claude', 'regular', 'scheduled', null), note: null, url, verification: 'curated', source: 'clauderesets.com',
+  }];
+}
 /** 클로드의 예비 목록을 읽습니다. 알린 글 대신 그곳의 기록 페이지를 가리킵니다. */
 export function readTokenResets(raw: unknown): Reset[] {
   const events = object(raw)?.data;
@@ -179,7 +199,7 @@ export function readTokenResets(raw: unknown): Reset[] {
     if (!e || !id || !announcedAt || !type || object(e.provider)?.slug !== 'anthropic-claude' || (e.status !== 'published' && e.status !== 'corrected')) return [];
     const until = time(e.expires_at);
     return [{
-      id: `tokenresets-${id}`, provider: 'claude', type, status: 'announced', announcedAt, scheduledFor: null, scope: Object.keys(PLAN).filter((p) => list(object(e.scope)?.plans).includes(p)).map((p) => PLAN[p]).join(', ') || null, coverage: null,
+      id: `tokenresets-${id}`, provider: 'claude', type, status: 'announced', announcedAt, scheduledFor: null, scope: plansOf(object(e.scope)?.plans), coverage: null,
       deadlines: until ? [{ scope: null, until, conditions: [] }] : [], conditions: [], title: titleOf('claude', type, 'announced', null), note: null, url: slug && `https://tokenresets.com/events/${slug}`, verification: 'upstream', source: 'tokenresets.com',
     }];
   });
@@ -194,7 +214,8 @@ export function merge(lists: Partial<Record<SourceId, Reset[]>>, { now, mainOk }
     // TokenResets는 글의 번호를 주지 않고 같은 일을 다른 글의 때로 적기도 해서 넉넉히 봅니다. 목록이 답하고 있으면 하루는 그쪽을 기다립니다.
     const [apart, hold] = id === 'tokenresets.com' ? [6 * HOUR, mainOk ? DAY : 0] : [HOUR / 2, 0];
     return (lists[id] ?? []).filter((r) => {
-      if (r.status === 'scheduled') return true;
+      // 손으로 싣는 곳은 늦게 지울 수 있어서, 목록에 이미 해 준 소식이 있으면 예고를 뺍니다.
+      if (r.status === 'scheduled') return id !== 'clauderesets.com' || !main.some((c) => c.provider === r.provider && c.announcedAt > r.announcedAt && (!r.scheduledFor || Date.parse(c.announcedAt) >= Date.parse(r.scheduledFor) - HOUR));
       const at = Date.parse(r.announcedAt);
       const newest = Math.max(0, ...main.filter((c) => c.provider === r.provider).map((c) => Date.parse(c.announcedAt)));
       return at - newest > apart && now - at >= hold && !main.some((c) => c.id === r.id);

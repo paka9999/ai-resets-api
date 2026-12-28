@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAIN, merge, PROVIDER_IDS, readCatalog, readTokenResets, readWithAhead, SOURCE_IDS, SOURCES, type Provider, type Reset, type SourceId } from './resets.ts';
+import { MAIN, merge, PROVIDER_IDS, readCatalog, readClaudeAhead, readTokenResets, readWithAhead, SOURCE_IDS, SOURCES, type Provider, type Reset, type SourceId } from './resets.ts';
 
 const EVERY = 15 * 60_000;
 const AGAIN = 2 * 60_000;
@@ -10,7 +10,7 @@ const MOST = 5 * 1024 * 1024;
 const OLD = 2 * 24 * 3600_000;
 /** 적어 둔 것의 모양이 바뀌면 올립니다. 다른 판이 적은 것은 읽지 않습니다. */
 const SHAPE = 1;
-const read = (id: SourceId, raw: unknown[]): Reset[] => (id === 'claude-resets.com' ? readCatalog(raw[0]) : id === 'tokenresets.com' ? readTokenResets(raw[0]) : readWithAhead(id, raw[0], raw[1]));
+const read = (id: SourceId, raw: unknown[]): Reset[] => (id === 'claude-resets.com' ? readCatalog(raw[0]) : id === 'tokenresets.com' ? readTokenResets(raw[0]) : id === 'clauderesets.com' ? readClaudeAhead(raw[0]) : readWithAhead(id, raw[0], raw[1]));
 
 export interface SourceState {
   name: SourceId;
@@ -18,6 +18,8 @@ export interface SourceState {
   license: string | null;
   /** 이곳이 알려 주는 AI */
   covers: Provider[];
+  /** 해 준 소식을 주는지, 예고를 주는지 */
+  gives: Reset['status'][];
   /** 마지막으로 물었을 때 받았는지 */
   ok: boolean;
   /** 마지막으로 제대로 받은 때 */
@@ -68,8 +70,8 @@ export class Feed {
     return {
       resets: merge(lists, { now, mainOk: this.#ok.has(MAIN) }),
       sources: SOURCE_IDS.map((name) => {
-        const [{ url, license, covers }, kept] = [SOURCES[name], this.#kept.get(name)];
-        return { name, url, license, covers, ok: this.#ok.has(name), updatedAt: kept ? new Date(kept.at).toISOString() : null };
+        const [{ url, license, covers, gives }, kept] = [SOURCES[name], this.#kept.get(name)];
+        return { name, url, license, covers, gives, ok: this.#ok.has(name), updatedAt: kept ? new Date(kept.at).toISOString() : null };
       }),
     };
   }
@@ -83,7 +85,7 @@ export class Feed {
       }));
       const resets = read(id, raw);
       // 늘 소식이 있던 곳이 갑자기 비면 고장으로 보고, 있던 것을 지킵니다.
-      if (!resets.length && this.#kept.get(id)?.resets.length) throw new Error('소식이 하나도 없음');
+      if (!resets.length && this.#kept.get(id)?.resets.some((r) => r.status === 'announced')) throw new Error('소식이 하나도 없음');
       this.#kept.set(id, { resets, at: now });
       this.#ok.add(id);
       return true;
