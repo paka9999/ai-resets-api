@@ -1,0 +1,23 @@
+name: pages
+on:
+  push: { branches: [main] }
+  schedule: [{ cron: '7,37 * * * *' }]
+  workflow_dispatch:
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: false }
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: { name: github-pages, url: '${{ steps.up.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      # 막힌 출처가 있으면 지금 올라가 있는 것을 이어서 씁니다.
+      - run: mkdir -p .cache && (curl -fsS --max-time 20 -o .cache/news.json https://paka9999.github.io/ai-resets-api/cache.json || rm -f .cache/news.json)
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: dist }
+      - id: up
+        uses: actions/deploy-pages@v5
