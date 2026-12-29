@@ -1,0 +1,13 @@
+# 이어지던 갱신이 어떤 까닭으로든 끊겼을 때 다시 잇습니다. 이어지고 있을 때 불러도 줄은 하나로 남습니다.
+name: wake
+on:
+  schedule: [{ cron: '23 */3 * * *' }]
+  workflow_dispatch:
+permissions: { actions: write }
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: gh workflow run pages.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+        env: { GH_TOKEN: '${{ github.token }}' }

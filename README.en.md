@@ -28,7 +28,7 @@ Nothing to install.
 curl https://paka9999.github.io/ai-resets-api/v1/status.json
 ```
 
-The page asks the sources below directly from your browser each time you open it, so it is always fresh. The JSON files are refreshed by a scheduled GitHub run. It is set to every 30 minutes, but GitHub often starts it only a few times a day, so the files can be about ten hours behind. `updatedAt` in `meta.sources` tells you when the news was received. To get fresh JSON every time or filter with parameters, run it yourself:
+The page asks the sources below directly from your browser each time you open it, so it is always fresh. The JSON files are refreshed every 30 minutes, so with the time they take to spread they can be about 40 minutes behind. `updatedAt` in `meta.sources` tells you when the news was received. To get news sooner or filter with parameters, run it yourself:
 
 ## Run it yourself
 
@@ -172,7 +172,7 @@ npm run build
 
 This writes the page and JSON files to `dist`, ready for any static host. The answers have the same shape as the server's, but files take no parameters. The page fetches fresh news when opened, but the JSON files need a new build and upload now and then. If no source can be reached, the build stops without writing anything.
 
-To publish a fork on GitHub Pages, set Source to GitHub Actions under Settings → Pages, and change the address in `.github/workflows/pages.yml` to yours. GitHub turns the schedule off after 60 days without activity in the repository, so turn it on again under Actions.
+To publish a fork on GitHub Pages, set Source to GitHub Actions under Settings → Pages, and change the address in `.github/workflows/pages.yml` to yours. To refresh every 30 minutes, create an environment named `refresh` under Settings → Environments with a wait timer of 30 minutes. Each run waits that long and then starts the next one. If the chain breaks, `wake.yml` picks it up again within a few hours, but GitHub turns `wake.yml` off after 60 days without activity in the repository.
 
 ## Sources
 

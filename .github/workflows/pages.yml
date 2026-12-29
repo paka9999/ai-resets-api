@@ -1,15 +1,14 @@
 name: pages
 on:
   push: { branches: [main] }
-  # GitHub이 자주 건너뛰어서 실제로는 하루에 몇 번만 돕니다. 화면은 열 때 직접 새로 받습니다.
-  schedule: [{ cron: '7,37 * * * *' }]
   workflow_dispatch:
-permissions: { contents: read, pages: write, id-token: write }
-concurrency: { group: pages, cancel-in-progress: false }
+permissions: {}
 jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions: { contents: read, pages: write, id-token: write }
+    concurrency: { group: pages, cancel-in-progress: false }
     environment: { name: github-pages, url: '${{ steps.up.outputs.page_url }}' }
     steps:
       - uses: actions/checkout@v7
@@ -22,3 +21,23 @@ jobs:
         with: { path: dist }
       - id: up
         uses: actions/deploy-pages@v5
+
+  # GitHub의 예약 실행은 자주 건너뛰어서, 기다렸다가 다음 실행을 스스로 부릅니다.
+  # 기다리는 시간은 저장소 설정의 Environments에 있는 refresh의 Wait timer가 정합니다. 기다리는 동안에는 컴퓨터를 쓰지 않습니다.
+  next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    # 새 실행이 시작되면 앞에서 기다리던 것은 그만둡니다. 이어지는 줄은 언제나 하나입니다.
+    concurrency: { group: next, cancel-in-progress: true }
+    environment: { name: refresh, deployment: false }
+    steps:
+      # 기다리는 시간이 없거나 지켜지지 않았으면 부르지 않습니다. 쉬지 않고 도는 일을 막습니다.
+      - run: |
+          wait=$(gh api "repos/$GITHUB_REPOSITORY/environments/refresh" --jq '[.protection_rules[] | select(.type == "wait_timer") | .wait_timer][0] // 0')
+          began=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
+          spent=$(( $(date +%s) - $(date -d "$began" +%s) ))
+          echo "기다릴 시간 ${wait}분, 지난 시간 ${spent}초"
+          if [ "$wait" -gt 0 ] && [ "$spent" -ge $(( wait * 60 - 15 )) ]; then gh workflow run pages.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+          else echo "refresh에 Wait timer가 없어서 다음 실행을 부르지 않습니다."; fi
+        env: { GH_TOKEN: '${{ github.token }}' }

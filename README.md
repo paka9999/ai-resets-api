@@ -28,7 +28,7 @@ AI 회사가 사용량을 정해진 때보다 일찍 채워 준 소식과, 직�
 curl https://paka9999.github.io/ai-resets-api/v1/status.json
 ```
 
-화면은 열 때마다 브라우저가 아래 출처에 바로 물어서 새 소식을 보여 줍니다. JSON 파일은 GitHub의 예약 실행으로 갱신합니다. 30분마다 돌게 해 두었지만 GitHub이 하루에 몇 번만 돌릴 때가 많아서, 소식이 열 시간쯤 늦을 수 있습니다. 언제 받은 것인지는 답의 `meta.sources`에 있는 `updatedAt`에서 확인하세요. 프로그램에서 늘 새 소식을 받거나 주소 뒤에 조건을 붙여 골라 받으려면 아래처럼 직접 켜세요.
+화면은 열 때마다 브라우저가 아래 출처에 바로 물어서 새 소식을 보여 줍니다. JSON 파일은 30분마다 새로 받아 올립니다. 올린 것이 퍼지는 시간까지 하면 40분쯤 늦을 수 있습니다. 언제 받은 것인지는 답의 `meta.sources`에 있는 `updatedAt`에서 확인하세요. 더 빨리 받거나 주소 뒤에 조건을 붙여 골라 받으려면 아래처럼 직접 켜세요.
 
 ## 직접 켜기
 
@@ -176,7 +176,7 @@ npm run build
 
 `dist`에 화면과 JSON 파일이 만들어지고, 정적 파일을 올리는 곳이면 어디든 그대로 올릴 수 있습니다. 답의 모양은 서버와 같지만 주소 뒤의 조건은 쓸 수 없습니다. 화면은 열 때 새 소식을 직접 받지만, JSON에 새 소식을 담으려면 가끔 다시 만들어 올려야 합니다. 어느 곳에서도 새로 받지 못하면 만들지 않고 멈춥니다.
 
-이 저장소를 포크해서 GitHub Pages에 올리려면 Settings → Pages에서 Source를 GitHub Actions로 바꾸고, `.github/workflows/pages.yml`에 적힌 주소를 자기 것으로 고치세요. 저장소에 60일 동안 변화가 없으면 GitHub이 자동 갱신을 끄므로 Actions에서 다시 켜야 합니다.
+이 저장소를 포크해서 GitHub Pages에 올리려면 Settings → Pages에서 Source를 GitHub Actions로 바꾸고, `.github/workflows/pages.yml`에 적힌 주소를 자기 것으로 고치세요. 30분마다 갱신하려면 Settings → Environments에 `refresh`를 만들고 Wait timer를 30분으로 정하세요. 한 번 올리고 나면 그만큼 기다렸다가 다음 갱신을 스스로 부릅니다. 이어지던 것이 끊기면 `wake.yml`이 세 시간 안팎으로 다시 잇는데, 저장소에 60일 동안 변화가 없으면 GitHub이 `wake.yml`을 끕니다.
 
 ## 자료의 출처
 
