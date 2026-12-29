@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test, type TestContext } from 'node:test';
 import { Feed } from '../src/feed.ts';
 import { openapi } from '../src/openapi.ts';
@@ -255,11 +256,40 @@ test('서버 없이 올려 둘 파일을 만들고, 모두 막혔으면 만들�
   assert.deepEqual(read('v1/status.json').meta.sources.map((s: { ok: boolean }) => s.ok), [true, true, true, true, true, false, true]);
   const html = readFileSync(join(out, 'index.html'), 'utf8');
   assert.match(html, /<html lang="ko" data-files>[\s\S]*Content-Security-Policy" content="default-src 'none'; script-src 'self';/);
+  assert.deepEqual(html.match(/connect-src 'self' ([^;]*);/)![1]!.split(' '), SOURCE_IDS.map((id) => new URL(SOURCES[id].url).origin), '화면이 물을 수 있는 곳은 출처뿐이다');
   for (const [, name] of html.matchAll(/(?:src|href)="([\w.]+)"/g)) assert.ok(existsSync(join(out, name!)), name);
   // 다음에 만들 때는 올라가 있는 cache.json에서 이어 갑니다.
   writeFileSync(file, readFileSync(join(out, 'cache.json')));
   assert.equal(build('claude-resets.com').status, 0);
   assert.deepEqual([read('v1/resets.json').data.length, read('v1/resets.json').meta.sources[0].ok], [2, false]);
+});
+
+test('올려 둔 화면은 열 때 출처에 바로 묻고, 막힌 곳은 올라가 있는 것을 쓴다', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const [out, file] = [join(folder(t), 'site'), join(folder(t), 'news.json')];
+  const made = spawnSync(process.execPath, ['--import', new URL('build-news.mjs', import.meta.url).href, 'src/build.ts', out], { cwd: new URL('..', import.meta.url), env: { ...process.env, CACHE: file, DOWN: '' }, encoding: 'utf8' });
+  assert.equal(made.status, 0, made.stderr);
+  const { live } = await import(pathToFileURL(join(out, 'live.js')).href);
+  const built = JSON.parse(readFileSync(join(out, 'cache.json'), 'utf8')).sources['claude-resets.com'].at as number;
+  const w = { down: [] as string[], asked: [] as string[] };
+  const get = async (url: string) => {
+    if (url === 'cache.json') return new Response(readFileSync(join(out, 'cache.json')));
+    const { host, pathname } = new URL(url);
+    w.asked.push(host);
+    if (w.down.includes(host)) throw new TypeError('Failed to fetch');
+    if (host === 'claude-resets.com') return Response.json({ providers: { claude: { events: [event('1', built - DAY), event('new', built + HOUR)] } } });
+    return Response.json({ data: pathname.endsWith('/status') ? { scheduled_reset: host === 'codex-resets.com' ? { id: '7', reset_type: 'regular', announced_at: iso(built), scheduled_for: iso(built + DAY) } : null, announced_reset: null } : [] });
+  };
+  let steps = 0;
+  const ask = async (now: number) => { w.asked = []; steps = 0; return (await live({ get, now, step: () => steps++ })) as { status: { provider: string; scheduled: Reset[] }[]; resets: Reset[]; sources: { name: string; ok: boolean; updatedAt: string }[] }; };
+  const soon = await ask(built + 60_000);
+  assert.deepEqual([w.asked, soon.resets.map((r) => r.id), soon.sources.every((s) => s.ok)], [[], ['1', '2'], true], '방금 받은 것이면 묻지 않는다');
+  const later = await ask(built + 2 * HOUR);
+  assert.deepEqual([new Set(w.asked), steps], [new Set(SOURCE_IDS), SOURCE_IDS.length], '답하는 곳마다 바로 보여 준다');
+  assert.deepEqual([later.resets.map((r) => r.id), later.status[1]!.scheduled.length], [['new', 'scheduled-7', '1'], 1]);
+  w.down = ['claude-resets.com'];
+  const cut = await ask(built + 2 * HOUR);
+  assert.deepEqual([cut.resets.map((r) => r.id), cut.sources.find((s) => s.name === 'claude-resets.com')], [['scheduled-7', '1', '2'], { ...later.sources[0]!, ok: false, updatedAt: iso(built) }]);
 });
 
 test('한꺼번에 물어도 출처에는 한 번만 묻고, 느리면 있던 것을 준다', async (t) => {

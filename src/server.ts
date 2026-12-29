@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
-import { Feed, type Snapshot } from './feed.ts';
+import { Feed } from './feed.ts';
 import { openapi } from './openapi.ts';
-import { PROVIDER_IDS, statusOf, type Provider } from './resets.ts';
+import { PROVIDER_IDS, statusOf, type Provider, type Snapshot } from './resets.ts';
 
 class Wrong extends Error {
   parameter: string;

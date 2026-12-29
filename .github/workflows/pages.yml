@@ -1,6 +1,7 @@
 name: pages
 on:
   push: { branches: [main] }
+  # GitHub이 자주 건너뛰어서 실제로는 하루에 몇 번만 돕니다. 화면은 열 때 직접 새로 받습니다.
   schedule: [{ cron: '7,37 * * * *' }]
   workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }

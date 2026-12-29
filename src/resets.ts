@@ -223,6 +223,45 @@ export function merge(lists: Partial<Record<SourceId, Reset[]>>, { now, mainOk }
   });
   return [...main, ...extra].sort((a, b) => b.announcedAt.localeCompare(a.announcedAt) || a.id.localeCompare(b.id));
 }
+/** 한 곳의 답을 읽습니다. before는 그곳에서 전에 받은 것입니다. */
+export function readSource(id: SourceId, raw: unknown[], before: Reset[] = []): Reset[] {
+  const resets = id === 'claude-resets.com' ? readCatalog(raw[0]) : id === 'tokenresets.com' ? readTokenResets(raw[0]) : id === 'clauderesets.com' ? readClaudeAhead(raw[0]) : readWithAhead(id, raw[0], raw[1]);
+  // 늘 소식이 있던 곳이 갑자기 비면 고장으로 보고, 있던 것을 지키게 합니다.
+  if (!resets.length && before.some((r) => r.status === 'announced')) throw new Error('소식이 하나도 없음');
+  return resets;
+}
+/** 한 곳에서 마지막으로 받은 것 */
+export interface Kept { resets: Reset[]; at: number }
+export interface SourceState {
+  name: SourceId;
+  url: string;
+  license: string | null;
+  /** 이곳이 알려 주는 AI */
+  covers: Provider[];
+  /** 해 준 소식을 주는지, 예고를 주는지 */
+  gives: Reset['status'][];
+  /** 마지막으로 물었을 때 받았는지 */
+  ok: boolean;
+  /** 마지막으로 제대로 받은 때 */
+  updatedAt: string | null;
+}
+export interface Snapshot {
+  resets: Reset[];
+  sources: SourceState[];
+}
+/** 이보다 오래된 예고는 이미 지났을 수 있어서 보여 주지 않습니다. */
+const OLD = 2 * DAY;
+/** 곳마다 받아 둔 것을 하나로 합칩니다. ok는 지금 답하는 곳들입니다. */
+export function snapshot(kept: Map<SourceId, Kept>, ok: Set<SourceId>, now: number): Snapshot {
+  const lists = Object.fromEntries([...kept].map(([id, k]) => [id, now - k.at > OLD ? k.resets.filter((r) => r.status !== 'scheduled') : k.resets]));
+  return {
+    resets: merge(lists, { now, mainOk: ok.has(MAIN) }),
+    sources: SOURCE_IDS.map((name) => {
+      const [{ url, license, covers, gives }, k] = [SOURCES[name], kept.get(name)];
+      return { name, url, license, covers, gives, ok: ok.has(name), updatedAt: k ? new Date(k.at).toISOString() : null };
+    }),
+  };
+}
 export function statusOf(all: Reset[], providers: Provider[], now: number): Status[] {
   const usable = (r: Reset) => (r.deadlines.length ? r.deadlines.some((d) => Date.parse(d.until) > now) : now - Date.parse(r.announcedAt) < 14 * DAY);
   return providers.map((provider) => {

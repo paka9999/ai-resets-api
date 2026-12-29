@@ -55,6 +55,8 @@ let status = null;
 let recent = [];
 let shown = [];
 let turn = 0;
+/** 출처에 바로 묻는 중인지. 답이 오기 전에는 소식이 늦다고 말하지 않습니다. */
+let asking = false;
 
 const t = () => TEXT[lang];
 const format = (at, options) => new Intl.DateTimeFormat(lang === 'ko' ? 'ko-KR' : 'en-US', options).format(new Date(at));
@@ -167,6 +169,12 @@ function stale(sources) {
   }
   return [...groups];
 }
+function credits(sources) {
+  const credit = el('p', {}, t().credit1);
+  sources.forEach((s, i) => credit.append(i ? ', ' : '', link(s.url, s.name), s.license ? ` (${s.license})` : ''));
+  $('credit').replaceChildren(credit, el('p', { textContent: `${t().credit2} ${t().zone(Intl.DateTimeFormat().resolvedOptions().timeZone)}` }),
+    ...(asking ? [] : stale(sources)).map(([at, names]) => el('p', { textContent: t().stale(names.join(', '), at && moment(at)) })));
+}
 function draw(sources) {
   document.documentElement.lang = lang;
   document.title = $('name').textContent = t().name;
@@ -185,10 +193,7 @@ function draw(sources) {
   $('days-title').textContent = t().lanes;
   $('legend').replaceChildren(...['regular', 'banked'].map((k) => el('span', {}, el('i', { className: `mark ${k}` }), t()[k])));
   $('lanes').replaceChildren(...lanes());
-  const credit = el('p', {}, t().credit1);
-  sources.forEach((s, i) => credit.append(i ? ', ' : '', link(s.url, s.name), s.license ? ` (${s.license})` : ''));
-  $('credit').replaceChildren(credit, el('p', { textContent: `${t().credit2} ${t().zone(Intl.DateTimeFormat().resolvedOptions().timeZone)}` }),
-    ...stale(sources).map(([at, names]) => el('p', { textContent: t().stale(names.join(', '), at && moment(at)) })));
+  credits(sources);
   $('filters').ariaLabel = t().filter;
   $('filters').replaceChildren(...[null, ...status].map((s) => {
     const b = el('button', { type: 'button', value: s?.provider ?? '', textContent: s ? s.name[lang] : t().all });
@@ -209,6 +214,30 @@ function failed(e) {
   $('tickets').replaceChildren(again);
 }
 let sources = [];
+/** 올라가 있는 파일은 몇 시간 전 것일 수 있어서, 먼저 그려 놓고 출처에서 바로 받아 바꿉니다. */
+async function refresh() {
+  try {
+    const { live } = await import('./live.js');
+    const last = await live({ step: take });
+    asking = false;
+    take(last);
+  } catch (e) {
+    console.error(e);
+    asking = false;
+    credits(sources);
+  }
+}
+/** 새로 받은 것으로 바꿉니다. 달라진 것이 없으면 화면을 다시 그리지 않습니다. */
+function take(now) {
+  const same = JSON.stringify([now.status, now.resets]) === JSON.stringify([status, every]);
+  [status, every, sources] = [now.status, now.resets, now.sources];
+  if (same) return credits(sources);
+  const mine = every.filter((r) => !provider || r.provider === provider);
+  recent = every.filter((r) => Date.now() - Date.parse(r.announcedAt) <= SPAN * DAY);
+  shown = mine.slice(0, Math.max(PAGE, shown.length));
+  $('more').hidden = shown.length >= mine.length;
+  draw(sources);
+}
 async function start() {
   $('main').ariaBusy = 'true';
   try {
@@ -218,7 +247,9 @@ async function start() {
     status = now.data.map((s) => ({ ...s, usable: s.usable.filter((r) => !r.deadlines.length || r.deadlines.some((d) => Date.parse(d.until) > Date.now())) }));
     [every, recent, sources] = [days.data, days.data.filter((r) => r.announcedAt >= since), now.meta.sources];
     await load();
+    asking = FILES;
     draw(sources);
+    if (FILES) refresh();
   } catch (e) { failed(e); }
   $('main').ariaBusy = 'false';
 }

@@ -1,35 +1,14 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAIN, merge, PROVIDER_IDS, readCatalog, readClaudeAhead, readTokenResets, readWithAhead, SOURCE_IDS, SOURCES, type Provider, type Reset, type SourceId } from './resets.ts';
+import { PROVIDER_IDS, readSource, snapshot, SOURCE_IDS, SOURCES, type Kept, type Snapshot, type SourceId } from './resets.ts';
 
 const EVERY = 15 * 60_000;
 const AGAIN = 2 * 60_000;
 const MOST = 5 * 1024 * 1024;
-/** 이보다 오래된 예고는 이미 지났을 수 있어서 보여 주지 않습니다. */
-const OLD = 2 * 24 * 3600_000;
 /** 적어 둔 것의 모양이 바뀌면 올립니다. 다른 판이 적은 것은 읽지 않습니다. */
 const SHAPE = 1;
-const read = (id: SourceId, raw: unknown[]): Reset[] => (id === 'claude-resets.com' ? readCatalog(raw[0]) : id === 'tokenresets.com' ? readTokenResets(raw[0]) : id === 'clauderesets.com' ? readClaudeAhead(raw[0]) : readWithAhead(id, raw[0], raw[1]));
 
-export interface SourceState {
-  name: SourceId;
-  url: string;
-  license: string | null;
-  /** 이곳이 알려 주는 AI */
-  covers: Provider[];
-  /** 해 준 소식을 주는지, 예고를 주는지 */
-  gives: Reset['status'][];
-  /** 마지막으로 물었을 때 받았는지 */
-  ok: boolean;
-  /** 마지막으로 제대로 받은 때 */
-  updatedAt: string | null;
-}
-export interface Snapshot {
-  resets: Reset[];
-  sources: SourceState[];
-}
-interface Kept { resets: Reset[]; at: number }
 interface Options {
   get?: typeof fetch;
   /** 가진 것이 있으면 새것을 이만큼만 기다리고, 늦으면 있던 것을 줍니다. */
@@ -66,14 +45,7 @@ export class Feed {
       clearTimeout(timer);
     }
     if (!this.#kept.size) return null;
-    const lists = Object.fromEntries([...this.#kept].map(([id, k]) => [id, now - k.at > OLD ? k.resets.filter((r) => r.status !== 'scheduled') : k.resets]));
-    return {
-      resets: merge(lists, { now, mainOk: this.#ok.has(MAIN) }),
-      sources: SOURCE_IDS.map((name) => {
-        const [{ url, license, covers, gives }, kept] = [SOURCES[name], this.#kept.get(name)];
-        return { name, url, license, covers, gives, ok: this.#ok.has(name), updatedAt: kept ? new Date(kept.at).toISOString() : null };
-      }),
-    };
+    return snapshot(this.#kept, this.#ok, now);
   }
   async #ask(id: SourceId, now: number): Promise<boolean> {
     this.#next.set(id, now + EVERY);
@@ -83,10 +55,7 @@ export class Feed {
         if (!r.ok) throw new Error(`답이 ${r.status}`);
         return JSON.parse(await body(r)) as unknown;
       }));
-      const resets = read(id, raw);
-      // 늘 소식이 있던 곳이 갑자기 비면 고장으로 보고, 있던 것을 지킵니다.
-      if (!resets.length && this.#kept.get(id)?.resets.some((r) => r.status === 'announced')) throw new Error('소식이 하나도 없음');
-      this.#kept.set(id, { resets, at: now });
+      this.#kept.set(id, { resets: readSource(id, raw, this.#kept.get(id)?.resets), at: now });
       this.#ok.add(id);
       return true;
     } catch (e) {

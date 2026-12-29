@@ -28,7 +28,7 @@ Nothing to install.
 curl https://paka9999.github.io/ai-resets-api/v1/status.json
 ```
 
-It is refreshed every 30 minutes, later when GitHub is busy. `updatedAt` in `meta.sources` tells you when the news was received. To filter with parameters or refresh more often, run it yourself:
+The page asks the sources below directly from your browser each time you open it, so it is always fresh. The JSON files are refreshed by a scheduled GitHub run. It is set to every 30 minutes, but GitHub often starts it only a few times a day, so the files can be about ten hours behind. `updatedAt` in `meta.sources` tells you when the news was received. To get fresh JSON every time or filter with parameters, run it yourself:
 
 ## Run it yourself
 
@@ -170,7 +170,7 @@ The address above serves files made by this command.
 npm run build
 ```
 
-This writes the page and JSON files to `dist`, ready for any static host. The answers have the same shape as the server's, but files take no parameters. Build and upload again now and then to pick up news. If no source can be reached, the build stops without writing anything.
+This writes the page and JSON files to `dist`, ready for any static host. The answers have the same shape as the server's, but files take no parameters. The page fetches fresh news when opened, but the JSON files need a new build and upload now and then. If no source can be reached, the build stops without writing anything.
 
 To publish a fork on GitHub Pages, set Source to GitHub Actions under Settings → Pages, and change the address in `.github/workflows/pages.yml` to yours. GitHub turns the schedule off after 60 days without activity in the repository, so turn it on again under Actions.
 

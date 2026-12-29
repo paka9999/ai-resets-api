@@ -1,7 +1,8 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { join } from 'node:path';
 import { Feed, savedAt } from './feed.ts';
-import { PROVIDER_IDS, statusOf, type Reset } from './resets.ts';
+import { PROVIDER_IDS, SOURCES, statusOf, type Reset } from './resets.ts';
 import { POLICY } from './server.ts';
 
 // 서버 없이 올려 둘 수 있는 화면과 JSON을 만듭니다. 답의 모양은 서버의 것과 같습니다.
@@ -32,8 +33,12 @@ const swap = (from: string, to: string) => {
   html = html.replace(from, to);
 };
 swap('<html lang="ko">', '<html lang="ko" data-files>');
-swap('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${POLICY.replace(/; frame-ancestors [^;]*/, '')}">\n<meta name="referrer" content="no-referrer">`);
+// 올려 둔 화면은 열 때 출처에 바로 묻습니다. 그곳들만 열어 둡니다.
+const from = new Set(Object.values(SOURCES).flatMap((s) => s.api.map((url) => new URL(url).origin)));
+const policy = POLICY.replace(/; frame-ancestors [^;]*/, '').replace("connect-src 'self'", `connect-src 'self' ${[...from].join(' ')}`);
+swap('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${policy}">\n<meta name="referrer" content="no-referrer">`);
 swap('href="openapi.json"', `href="${readme}"`);
 put('index.html', html);
-for (const name of ['app.js', 'style.css']) copyFileSync(new URL(`../web/${name}`, import.meta.url), join(out, name));
+put('resets.js', stripTypeScriptTypes(readFileSync(new URL('resets.ts', import.meta.url), 'utf8')));
+for (const name of ['app.js', 'live.js', 'style.css']) copyFileSync(new URL(`../web/${name}`, import.meta.url), join(out, name));
 console.log(`만들었습니다: ${out} (소식 ${news.resets.length}개, 받은 곳 ${news.sources.filter((s) => s.ok).length}/${news.sources.length})`);
